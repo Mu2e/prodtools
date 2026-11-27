@@ -2,7 +2,7 @@
 title: prodtools MCP server (read-only)
 tags: [reference, mcp, tooling, commissioned]
 sources: [2026-07-26-prodtools-mcp-design]
-updated: 2026-11-13
+updated: 2026-11-27
 ---
 
 # prodtools MCP server (read-only)
@@ -206,6 +206,14 @@ the host admin. A missing or expired token surfaces as
 Only the read-only server is servable this way. `prodtools-write` stays
 stdio: `ksu`, `confirm=true` and the PreToolUse hook do not survive
 being reached over a port.
+
+**Self-only write server (2026-11-27).** `start_write_mcp.sh --self-only`
+makes every tool refuse `run_as="mu2epro"`, confirm or not
+(`runner.check_run_as`, called by `require_confirmed` and `run_cli`). It is
+for a client that asks no human before a tool call, such as
+HEP-Genesis-Agent, where `confirm=true` is the model confirming itself.
+Production stays with a server started without the flag. Other users need
+nothing: `ksu mu2epro` refuses anyone not in its `.k5login`.
 
 Verified live 2026-09-17 on 127.0.0.1:8899 — `initialize` returns the
 server info, `list_campaigns` with no identity reads production (5

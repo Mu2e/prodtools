@@ -10,6 +10,23 @@ import subprocess
 
 RUN_AS_VALUES = ('self', 'mu2epro')
 
+# start_write_mcp.sh --self-only: for a client that asks no human before a
+# tool call, where confirm=true is the model confirming itself. Read once at
+# start, so no tool argument can change it; any non-empty value turns it on.
+SELF_ONLY = bool(os.environ.get('PRODTOOLS_WRITE_SELF_ONLY'))
+
+
+def check_run_as(run_as):
+    """Every write passes here (require_confirmed, run_cli) before anything
+    runs."""
+    if run_as not in RUN_AS_VALUES:
+        raise ValueError(
+            f"run_as must be one of {RUN_AS_VALUES}, got {run_as!r}")
+    if run_as == 'mu2epro' and SELF_ONLY:
+        raise PermissionError(
+            "this server runs self-only (start_write_mcp.sh --self-only): "
+            "run_as='mu2epro' is refused, confirm or not. Use run_as='self'.")
+
 # --- the exit status of anything run through `ksu -e` is UNUSABLE ------
 #
 # MIT ksu (krb5 1.21.1, this host) does NOT propagate the child's exit
@@ -201,9 +218,7 @@ def require_confirmed(run_as, confirm):
     can be un-armed by a settings reload, and an irreversible action
     must not depend on that.
     """
-    if run_as not in RUN_AS_VALUES:
-        raise ValueError(
-            f"run_as must be one of {RUN_AS_VALUES}, got {run_as!r}")
+    check_run_as(run_as)
     if run_as == 'mu2epro' and not confirm:
         raise PermissionError(
             "run_as='mu2epro' registers artifacts in production SAM and "
@@ -323,9 +338,7 @@ def run_cli(argv, run_as, cwd=None, simjob_setup=None):
     away from being reused for mu2epro, and an unchecked rc is the
     failure mode this whole mechanism exists to prevent.
     """
-    if run_as not in RUN_AS_VALUES:
-        raise ValueError(
-            f"run_as must be one of {RUN_AS_VALUES}, got {run_as!r}")
+    check_run_as(run_as)
     _validate_entry_point(argv[0])
     if run_as == 'mu2epro':
         if cwd is not None:
