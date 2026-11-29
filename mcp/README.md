@@ -225,6 +225,11 @@ though `CLAUDE.md` documents the gate as present. Run `/hooks` (or
 start a fresh session) after any change here before relying on the
 prompt.
 
+Self-only: `start_write_mcp.sh --self-only` refuses `run_as="mu2epro"` in
+every tool, confirm or not. Use it for clients that ask no human before a
+tool call (an agent's automations), where `confirm=true` is the model
+confirming itself.
+
 Health check: `bash mcp/scripts/start_write_mcp.sh --check`.
 
 Both launchers share environment setup via `mcp/scripts/_mcp_env.sh`.

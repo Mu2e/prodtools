@@ -54,7 +54,12 @@ def create_write_mcp_server():
     from mcp.server.mcpserver import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
 
-    mcp = MCPServer('prodtools-write')
+    from prodtools_mcp_write import runner
+
+    # Say so up front, so the client's model never tries mu2epro.
+    instructions = ('Self-only server: run_as="mu2epro" is refused in every '
+                    'tool, confirm or not.') if runner.SELF_ONLY else None
+    mcp = MCPServer('prodtools-write', instructions=instructions)
     for name, fn in TOOL_FUNCTIONS.items():
         mcp.tool(name=name)(_forwarding(fn, ToolError))
     return mcp
