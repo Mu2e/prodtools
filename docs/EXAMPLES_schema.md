@@ -547,6 +547,9 @@ reading the code:
   `submissions set-entry CAMP_ID site fermigrid --include-open-rows`.
   Recipe source: https://mu2ewiki.fnal.gov/wiki/HPC (2025 and 2026
   notes).
+  A checkout older than this key accepts the entry, ignores `site` and
+  submits to FermiGrid with no warning, so a `site` entry is pushed only
+  from a checkout that has `jobdesc.SITES`.
 - `inloc` and the resource keys are validated at EVERY door into the
   ledger — `json2jobdef --enqueue` (where a campaign is born) and
   `submissions set-entry` (editing a live campaign) — by one shared
