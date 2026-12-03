@@ -1490,3 +1490,7 @@ Pages updated: 2026-07-18-direct-recovery-loop (pending predicate)
 ## [2026-11-27] fix | list_campaigns(mine=true) died on a campaign with no entry
 Pages updated: none (code + tests)
 Campaign 62 of oksuzian's ledger (cancelled, desc RereadDesc, 2026-11-10, the name a unit test uses) has entry_json 'null'; njobs_of(None) raised AttributeError and the whole listing failed. list_campaigns and campaign_status now show such a campaign with njobs null and outputs state unknown; create_campaign refuses an entry that is not an object.
+
+## [2026-12-03] feature | `site` entry key for HEPCloud at NERSC
+Pages updated: nersc-iri-feasibility (Route A implemented)
+An entry with `"site": "NERSC-Perlmutter-CPU"` submits with the Mu2eWiki HPC recipe (`--site`, `--OS EL9`, usage_model OFFSITE, 10GB, 23h, `--no-timing` to mu2e). Production role only; code tarball and g4bl entries refused; recoveries keep the site lifetime. `site: fermigrid` sends a campaign back. Checked with `jobsub_submit --no-submit`, not yet run on the grid.

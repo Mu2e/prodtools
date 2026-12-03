@@ -17,7 +17,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from utils.job_common import Mu2eName
-from utils.jobdesc import tarball_of, inloc_of
+from utils.jobdesc import SITES, tarball_of, inloc_of, site_of
 from utils.file_resolver import default_protocol_for_inloc, storage_scope
 
 
@@ -248,9 +248,28 @@ def build_jobsub_argv(
     dropbox://`: jobsub publishes it to RCDS/cvmfs once, deduplicated by
     content, at $INPUT_TAR_DIR_LOCAL — `-f` transfers per job, which a
     ~1 GB build tree can't afford (mu2eprodsys:474 uses the same split).
+
+    The entry's `site` key (jobdesc.site_of) names a grid site other than
+    FermiGrid. Its recipe in jobdesc.SITES then replaces the usage model,
+    adds `--site` and `--OS`, drops `--singularity-image`, supplies the
+    disk and lifetime an entry does not name, and hands the site's mu2e
+    options to the worker as an argument of the executable. Read from the
+    ENTRY, so every slice and every recovery of a campaign goes where its
+    snapshot says.
     """
+    site = site_of(entry)
+    site_cfg = SITES[site] if site else {}
+    if site and code_tarball:
+        raise ValueError(
+            f"site {site!r} cannot run a code tarball entry: the tarball "
+            f"is published through RCDS, which that site does not serve")
     if role is None:
         role = role_for_user(submitter)
+    if site and site_cfg.get('role') and role != site_cfg['role']:
+        raise ValueError(
+            f"site {site!r} runs {site_cfg['role']}-role jobs only; this "
+            f"submission is by {submitter!r} with role {role!r} and would "
+            f"sit idle in the queue")
     if wftop is None or wftop == "":
         wftop = default_wftop(role)
     tarball_name = tarball_of(entry)
@@ -279,17 +298,27 @@ def build_jobsub_argv(
     else:
         env["MU2EGRID_PRODTOOLS_DIR"] = prodtools_dir
 
+    if site:
+        resource = f"usage_model={site_cfg['usage_model']}"
+    else:
+        resource = DEFAULT_RESOURCE
     argv = [
-        "--resource-provides", DEFAULT_RESOURCE,
-        "--disk", disk or DEFAULT_DISK,
-        "--expected-lifetime", expected_lifetime or DEFAULT_LIFETIME,
+        "--resource-provides", resource,
+        "--disk", disk or site_cfg.get('disk') or DEFAULT_DISK,
+        "--expected-lifetime", (expected_lifetime
+                                or site_cfg.get('expected_lifetime')
+                                or DEFAULT_LIFETIME),
         "--memory", memory or DEFAULT_MEMORY,
         "--group", DEFAULT_GROUP,
     ]
     if role:
         argv.extend(["--role", role])
     argv.extend(["-l", f"priority={priority}"])
-    argv.extend(["--singularity-image", singularity_image])
+    if site:
+        # The site's own recipe names the OS and no container image.
+        argv.extend(["--site", site, "--OS", site_cfg['os']])
+    else:
+        argv.extend(["--singularity-image", singularity_image])
     argv.extend(_env_args(env))
     # `--need-storage-modify` accumulates: WFOUTSTAGE plus whatever the
     # caller computed from cnf outputs (CB1). htvault rejects the broad
@@ -308,4 +337,9 @@ def build_jobsub_argv(
     if extra_jobsub_args:
         argv.extend(extra_jobsub_args)
     argv.append(f"file://{os.path.join(prodtools_dir, 'bin', 'runjob.sh')}")
+    # Everything after the executable is its own argument list: runjob.sh
+    # execs runmu2e.py "$@". One `--opt=value` token, because the value
+    # itself starts with `--`.
+    if site_cfg.get('mu2e_options'):
+        argv.append(f"--mu2e-options={site_cfg['mu2e_options']}")
     return argv

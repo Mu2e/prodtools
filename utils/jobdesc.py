@@ -123,12 +123,66 @@ def validate_window(firstjob: int, njobs: Optional[int], capacity: Optional[int]
 
 RESOURCE_KEYS = ('memory', 'disk', 'expected_lifetime')
 
+# Where a campaign's jobs run, by the entry's `site` key. Absent (or the
+# named default) is FermiGrid. A named site replaces the FermiGrid submit
+# recipe with its own; jobsub_argv.build_jobsub_argv is the one reader.
+# `disk` and `expected_lifetime` are the site's defaults, used where the
+# entry names none; `mu2e_options` is appended to the mu2e command line;
+# `role` is the only jobsub role the site matches.
+DEFAULT_SITE = 'fermigrid'
+SITES = {
+    # HEPCloud at NERSC, recipe from https://mu2ewiki.fnal.gov/wiki/HPC
+    # (2025 notes): Production role only, no singularity flag, OS=EL9,
+    # the queue limit is under 24h, and --no-timing is required because
+    # TimeTracker's temporary files fill the 10GB of scratch.
+    'NERSC-Perlmutter-CPU': {
+        'role': 'Production',
+        'usage_model': 'OFFSITE',
+        'os': 'EL9',
+        'disk': '10GB',
+        'expected_lifetime': '23h',
+        'mu2e_options': '--no-timing',
+    },
+}
+
 # Every entry key whose VALUE validate_entry_value knows how to check.
 # Single home, shared by all three boundaries that validate an entry:
 # json2jobdef (campaign born), submit.enqueue_entry (safety net before a
 # campaign is created), and submission_ledger (live campaign edited).
 # Three restatements is how `code` reached two of them and not the third.
-ENTRY_VALUE_KEYS = ('inloc', 'code', 'prodtools_dir') + RESOURCE_KEYS
+ENTRY_VALUE_KEYS = ('inloc', 'code', 'prodtools_dir', 'site') + RESOURCE_KEYS
+
+
+def site_of(entry: dict) -> Optional[str]:
+    """The named grid site this entry's jobs go to, or None for FermiGrid.
+
+    `fermigrid` is the default spelled out: `submissions set-entry` can
+    set a key but not remove one, so sending the rest of a campaign back
+    needs a value to set. An unknown site raises — submitting it with the
+    FermiGrid recipe would run the jobs somewhere the operator did not ask
+    for."""
+    site = entry.get('site')
+    if site is None or site == DEFAULT_SITE:
+        return None
+    validate_entry_value('site', site)
+    return site
+
+
+def validate_site_entry(entry: dict) -> None:
+    """Refuse an entry a named site cannot run. Called where an entry is
+    born (json2jobdef, submit.enqueue_entry); a combination found only at
+    submit time would already have a cnf in SAM and a campaign in the
+    ledger."""
+    site = site_of(entry)
+    if site is None:
+        return
+    if entry.get('code'):
+        raise ValueError(
+            f"site {site!r} cannot run a code tarball entry: the tarball "
+            f"is published through RCDS, which that site does not serve")
+    if entry.get('runner') == 'g4bl':
+        raise ValueError(
+            f"site {site!r} is not set up for runner 'g4bl' entries")
 
 # The cvmfs release tree every grid job runs prodtools from. A campaign
 # records the CONCRETE version dir (the `current` symlink resolved at
@@ -309,11 +363,16 @@ def validate_entry_value(key, value):
     Keys other than the ones it knows are ignored, not rejected: an entry
     legitimately carries tarball, outputs, njobs and friends.
     """
-    if key not in ('inloc', 'code', 'prodtools_dir') + RESOURCE_KEYS:
+    if key not in ENTRY_VALUE_KEYS:
         return
     if not isinstance(value, str):
         raise ValueError(f"{key} must be a string, got {value!r}")
-    if key in ('memory', 'disk'):
+    if key == 'site':
+        if value != DEFAULT_SITE and value not in SITES:
+            raise ValueError(
+                f"site must be one of {', '.join((DEFAULT_SITE, *SITES))}, "
+                f"got {value!r}")
+    elif key in ('memory', 'disk'):
         if not _SIZE_RE.match(value):
             raise ValueError(
                 f"{key} must look like '3000MB' or '4GB', got {value!r}")

@@ -39,7 +39,7 @@ from utils.jobdesc import (ENTRY_VALUE_KEYS, prodtools_dir_of,
                            prodtools_tar_of, tarball_of, outputs_of, njobs_of,
                            inloc_of, firstjob_of, validate_window,
                            resources_of, is_draining, validate_entry_value,
-                           OUTSTAGE_LOCATION, code_of)
+                           OUTSTAGE_LOCATION, code_of, validate_site_entry)
 from utils import jobsub_argv as _jobsub_argv
 from utils import submission_ledger
 from utils.check_inputs import (check_inputs, check_code_tarball,
@@ -369,6 +369,10 @@ def _validate_entry_values(entry):
                 validate_entry_value(key, entry[key])
             except ValueError as e:
                 sys.exit(f"json2jobdef: {e}")
+    try:
+        validate_site_entry(entry)
+    except ValueError as e:
+        sys.exit(f"json2jobdef: {e}")
 
 
 def _gate_code_tarball(entry, tarball_path, note=None):
