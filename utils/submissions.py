@@ -38,7 +38,7 @@ from utils.file_resolver import infer_dataset_location, sam_physical_path_or_non
 from utils.job_common import Mu2eName, expected_outputs_for
 from utils.jobdef_lookup import build_file_maps, extract_datasets_from_tarball
 from utils.jobquery import Mu2eJobPars
-from utils.jobdesc import njobs_of, is_draining
+from utils.jobdesc import njobs_of, is_draining, site_of
 from utils.samweb_wrapper import (files_in_dataset, definitions_matching,
                                   dataset_file_count, metadata_for_files,
                                   _parse_sam_datetime)
@@ -509,6 +509,11 @@ def recovery_resource_kwargs(entry):
                        ('expected_lifetime', RECOVERY_LIFETIME)):
         if not entry.get(key):
             kwargs[key] = floor
+    # A named site has its own queue limit (jobdesc.SITES), below the
+    # lifetime floor: a recovery asking for 48h would never start there.
+    # Leaving the key out lets jobsub_argv apply the site's lifetime.
+    if site_of(entry) and not entry.get('expected_lifetime'):
+        kwargs.pop('expected_lifetime', None)
     return kwargs
 
 

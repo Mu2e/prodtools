@@ -27,6 +27,7 @@ from utils.jobdesc import (
     OUTSTAGE_LOCATION, njobs_of,
     ENTRY_VALUE_KEYS, RESOURCE_KEYS, firstjob_of, is_dir_inloc,
     validate_entry_value,
+    validate_site_entry,
     validate_outloc,
     validate_window,
                            PRODTOOLS_CVMFS_CURRENT, PRODTOOLS_CVMFS_ROOT,
@@ -347,6 +348,7 @@ def _validate_entry_values(config):
         for key in ENTRY_VALUE_KEYS:
             if key in config:
                 validate_entry_value(key, config[key])
+        validate_site_entry(config)
         validate_outloc(config['outloc'])
     except ValueError as exc:
         sys.exit(f"json2jobdef: {exc}")
@@ -773,6 +775,11 @@ def build_jobdesc(config):
     for key in RESOURCE_KEYS:
         if key in config:
             jobdef_entry[key] = config[key]
+
+    # The grid site (jobdesc.SITES) rides the entry for the same reason:
+    # jobsub_argv reads it off the snapshot for every slice and recovery.
+    if 'site' in config:
+        jobdef_entry['site'] = config['site']
 
     # Draining config passes through too: submit reads `input_pattern`
     # (jobdesc.is_draining, the kind discriminator) and `prestage`

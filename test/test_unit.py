@@ -23064,5 +23064,164 @@ class TestRunLocalToolEafSite(TestRunLocalTool):
         run.assert_not_called()
 
 
+class TestSiteEntry(unittest.TestCase):
+    """An entry's `site` key swaps the FermiGrid submit recipe for the
+    named site's. NERSC-Perlmutter-CPU (HEPCloud) is the recipe from
+    https://mu2ewiki.fnal.gov/wiki/HPC: usage_model=OFFSITE, --site,
+    --OS=EL9, no singularity flag, 10GB disk, under 24h, and --no-timing
+    on the mu2e command line (TimeTracker fills the 10GB otherwise)."""
+
+    NERSC = 'NERSC-Perlmutter-CPU'
+
+    def _argv(self, entry_extra=None, **extra):
+        from utils.jobsub_argv import build_jobsub_argv
+        entry = {'tarball': 'cnf.mu2e.Demo.MDC2025bg.0.tar', 'outputs': []}
+        entry.update(entry_extra or {})
+        return build_jobsub_argv(
+            entry=entry,
+            jobset=[0, 1, 2],
+            jobdef_path='/tmp/cnf.mu2e.Demo.MDC2025bg.0.tar',
+            ops_json_path='/tmp/ops.json',
+            prodtools_dir='/cvmfs/fake/prodtools/v0.0.0',
+            submitter='mu2epro',
+            **extra)
+
+    @staticmethod
+    def _value(argv, flag):
+        return argv[argv.index(flag) + 1]
+
+    def test_no_site_keeps_the_fermigrid_recipe(self):
+        argv = self._argv()
+        self.assertEqual(self._value(argv, '--resource-provides'),
+                         'usage_model=OPPORTUNISTIC,DEDICATED')
+        self.assertIn('--singularity-image', argv)
+        self.assertNotIn('--site', argv)
+        self.assertNotIn('--OS', argv)
+        self.assertEqual(self._value(argv, '--disk'), '30GB')
+        self.assertEqual(self._value(argv, '--expected-lifetime'), '24h')
+        self.assertEqual(
+            argv[-1], 'file:///cvmfs/fake/prodtools/v0.0.0/bin/runjob.sh')
+
+    def test_fermigrid_by_name_is_the_same_as_no_site(self):
+        # The named default exists so `submissions set-entry <id> site
+        # fermigrid` can send the rest of a campaign back: set-entry can
+        # set a key but not remove one.
+        self.assertEqual(self._argv({'site': 'fermigrid'}), self._argv())
+
+    def test_nersc_site_swaps_the_recipe(self):
+        argv = self._argv({'site': self.NERSC})
+        self.assertEqual(self._value(argv, '--resource-provides'),
+                         'usage_model=OFFSITE')
+        self.assertEqual(self._value(argv, '--site'), self.NERSC)
+        self.assertEqual(self._value(argv, '--OS'), 'EL9')
+        self.assertNotIn('--singularity-image', argv)
+        self.assertEqual(self._value(argv, '--disk'), '10GB')
+        self.assertEqual(self._value(argv, '--expected-lifetime'), '23h')
+        self.assertEqual(self._value(argv, '--memory'), '2500MB')
+        self.assertEqual(self._value(argv, '--role'), 'Production')
+
+    def test_nersc_site_passes_no_timing_to_the_worker(self):
+        # jobsub hands everything after the executable to it; runjob.sh
+        # execs runmu2e.py "$@". One token with `=`: the value starts
+        # with `--`, which argparse would read as an option otherwise.
+        argv = self._argv({'site': self.NERSC})
+        self.assertEqual(
+            argv[-2], 'file:///cvmfs/fake/prodtools/v0.0.0/bin/runjob.sh')
+        self.assertEqual(argv[-1], '--mu2e-options=--no-timing')
+
+    def test_explicit_resources_win_over_the_site_defaults(self):
+        argv = self._argv({'site': self.NERSC}, memory='4000MB',
+                          disk='8GB', expected_lifetime='12h')
+        self.assertEqual(self._value(argv, '--memory'), '4000MB')
+        self.assertEqual(self._value(argv, '--disk'), '8GB')
+        self.assertEqual(self._value(argv, '--expected-lifetime'), '12h')
+
+    def test_site_refuses_a_code_tarball(self):
+        # A code tarball rides RCDS, which NERSC does not serve.
+        with self.assertRaises(ValueError) as ctx:
+            self._argv({'site': self.NERSC},
+                       code_tarball='/exp/build/Code.tar.bz2')
+        self.assertIn('code tarball', str(ctx.exception))
+
+    def test_unknown_site_is_refused_by_the_builder(self):
+        with self.assertRaises(ValueError):
+            self._argv({'site': 'Nowhere'})
+
+    def test_site_value_is_validated_and_editable(self):
+        from utils.jobdesc import ENTRY_VALUE_KEYS, validate_entry_value
+        from utils.submission_ledger import EDITABLE_ENTRY_KEYS
+        self.assertIn('site', ENTRY_VALUE_KEYS)
+        self.assertIn('site', EDITABLE_ENTRY_KEYS)
+        validate_entry_value('site', self.NERSC)
+        validate_entry_value('site', 'fermigrid')
+        for bad in ('Nowhere', 'nersc', ''):
+            with self.assertRaises(ValueError) as ctx:
+                validate_entry_value('site', bad)
+            self.assertIn(self.NERSC, str(ctx.exception))
+
+    def test_build_jobdesc_carries_site_onto_the_entry(self):
+        # The entry snapshot is what every slice and recovery submits
+        # from; a site left only in the JSON config would do nothing.
+        from utils.json2jobdef import build_jobdesc
+        config = {'desc': 'D', 'dsconf': 'C', 'owner': 'mu2e',
+                  'inloc': 'tape', 'njobs': 7, 'site': self.NERSC,
+                  'outloc': {'*.art': 'disk'},
+                  'simjob_setup': '/cvmfs/x/setup.sh'}
+        with patch('utils.json2jobdef.get_parfile_name',
+                   return_value='cnf.mu2e.D.C.0.tar'):
+            self.assertEqual(build_jobdesc(config)['site'], self.NERSC)
+            del config['site']
+            self.assertNotIn('site', build_jobdesc(config))
+
+    def test_site_needs_the_production_role(self):
+        # HEPCloud at NERSC matches Production-role jobs only; anything
+        # else would sit idle in the queue forever instead of failing.
+        from utils.jobsub_argv import build_jobsub_argv
+        with self.assertRaises(ValueError) as ctx:
+            build_jobsub_argv(
+                entry={'tarball': 'cnf.alice.Demo.MDC2025bg.0.tar',
+                       'outputs': [], 'site': self.NERSC},
+                jobset=[0], submitter='alice',
+                jobdef_path='/tmp/cnf.alice.Demo.MDC2025bg.0.tar',
+                ops_json_path='/tmp/ops.json',
+                prodtools_dir='/cvmfs/fake/prodtools/v0.0.0')
+        self.assertIn('Production', str(ctx.exception))
+
+    def test_site_entry_combinations_are_checked_at_the_boundary(self):
+        from utils.jobdesc import validate_site_entry
+        validate_site_entry({'site': self.NERSC})
+        validate_site_entry({'code': '/exp/Code.tar.bz2'})
+        validate_site_entry({'site': 'fermigrid',
+                             'code': '/exp/Code.tar.bz2'})
+        for extra in ({'code': '/exp/Code.tar.bz2'}, {'runner': 'g4bl'}):
+            with self.assertRaises(ValueError):
+                validate_site_entry({'site': self.NERSC, **extra})
+
+    def test_json2jobdef_refuses_a_site_with_a_code_tarball(self):
+        from utils import json2jobdef
+        config = {'site': self.NERSC, 'code': '/exp/Code.tar.bz2',
+                  'outloc': {'*.art': 'disk'}}
+        with self.assertRaises(SystemExit) as ctx:
+            json2jobdef._validate_entry_values(config)
+        self.assertIn('code tarball', str(ctx.exception))
+
+    def test_recovery_keeps_the_site_lifetime(self):
+        # The 48h recovery floor is past the site's queue limit: a
+        # recovery asking for it would never start there. The memory
+        # floor still applies.
+        from utils.submissions import (recovery_resource_kwargs,
+                                       RECOVERY_MEMORY, RECOVERY_LIFETIME)
+        self.assertEqual(
+            recovery_resource_kwargs({'tarball': 'x.tar',
+                                      'site': self.NERSC}),
+            {'memory': RECOVERY_MEMORY})
+        for entry in ({'tarball': 'x.tar'},
+                      {'tarball': 'x.tar', 'site': 'fermigrid'}):
+            self.assertEqual(
+                recovery_resource_kwargs(entry),
+                {'memory': RECOVERY_MEMORY,
+                 'expected_lifetime': RECOVERY_LIFETIME})
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

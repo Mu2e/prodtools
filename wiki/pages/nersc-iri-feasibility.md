@@ -2,7 +2,7 @@
 title: Running prodtools jobs at NERSC — HEPCloud today, IRI Facility API later
 tags: [nersc, iri, hepcloud, backend, decision, analysis]
 sources: [amsc-iri-docs, nersc-iri-openapi-v2, mu2ewiki-hpc, nersc-cvmfs-docs, doe-iri-github]
-updated: 2026-09-10
+updated: 2026-12-03
 ---
 
 # Running prodtools jobs at NERSC
@@ -123,6 +123,45 @@ cluster.
 Implementation shape: add `site` to `RESOURCE_KEYS`/entry values,
 branch the argv builder on it, plumb `mu2e_options`. Test with a
 10-index slice as mu2epro, 10 GB disk, 23 h lifetime.
+
+### Route A implemented (2026-12-03, branch `hepcloud-site`)
+
+An entry key `"site": "NERSC-Perlmutter-CPU"` now selects the recipe
+above. The table is `jobdesc.SITES`; `jobsub_argv.build_jobsub_argv`
+reads the key off the entry snapshot, so every slice and recovery of a
+campaign goes to the same site.
+
+- Submit flags for the site: `--site`, `--OS EL9`,
+  `--resource-provides usage_model=OFFSITE`, no `--singularity-image`,
+  `10GB` disk and `23h` lifetime unless the entry names its own.
+- `--mu2e-options=--no-timing` is appended after the executable. The
+  cvmfs worker release (v03_04_01) already accepts it, so no worker
+  change was needed.
+- Refused: a submitter without the Production role, a `code` tarball
+  entry, `runner: g4bl`, and any site name not in the table.
+- Recovery of a site row keeps the site lifetime (the 48h floor is past
+  the queue limit); the 4000MB memory floor still applies.
+- `site: fermigrid` names the default, so
+  `submissions set-entry CAMP_ID site fermigrid --include-open-rows`
+  sends the tail of a campaign back. Worth doing for small recoveries:
+  a HEPCloud glidein is five whole nodes (Mu2eWiki HPC, 2026 notes).
+
+Checked with `jobsub_submit --no-submit` (jobsub_lite 1.13.1): the
+generated submit file carries `+DESIRED_SITES =
+"NERSC-Perlmutter-CPU"`, `+DESIRED_usage_model = "OFFSITE"`,
+`+DesiredOS="EL9"`, `request_disk` 10 GB and the executable argument.
+Two things it showed that the recipe does not say:
+
+- With `--site`, jobsub ignores the `usage_model` in
+  `--resource-provides` and prints a warning; the site flag alone sets
+  it.
+- jobsub still writes its default `+SingularityImage=.../fnal-wn-el9:latest`
+  line when no image flag is given, the same line FermiGrid jobs carry.
+  The wiki's "do not include singularity classad" would need
+  `--no-singularity`. Not changed: the documented command that worked
+  has no such flag. If a first slice sits idle, try that flag next.
+
+Not yet run on the grid as of 2026-12-03.
 
 ## Route B — IRI Facility API backend (new backend, blocked on auth)
 

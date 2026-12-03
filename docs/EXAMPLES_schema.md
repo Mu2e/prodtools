@@ -529,6 +529,27 @@ reading the code:
   forfeits the `4000MB` recovery floor, which applies only when the key
   is absent — so prefer leaving it unset unless the entry genuinely
   needs more than the default.
+- Optional per-entry `"site"` key sends a campaign's jobs to a named
+  grid site instead of FermiGrid. The table is `jobdesc.SITES`; today it
+  holds `NERSC-Perlmutter-CPU` (Perlmutter through HEPCloud), and
+  `fermigrid` names the default. Show a config entry with
+  `"site": "NERSC-Perlmutter-CPU"`. For that site the submit command
+  gets `--site`, `--OS=EL9` and `usage_model=OFFSITE`, drops
+  `--singularity-image`, defaults to `10GB` disk and a `23h` lifetime
+  (the queue limit is under 24 h), and passes `--no-timing` to `mu2e`
+  (TimeTracker's temporary files fill the 10 GB otherwise). It is
+  refused for anyone but `mu2epro` (only the Production role matches
+  there), for a `code` tarball entry (no RCDS at NERSC) and for
+  `runner: g4bl`. A recovery of a site row keeps the site's lifetime
+  instead of the 48h floor; the 4000MB memory floor still applies.
+  A HEPCloud glidein is five whole nodes, so a handful of recovery jobs
+  wastes most of it: send the tail back with
+  `submissions set-entry CAMP_ID site fermigrid --include-open-rows`.
+  Recipe source: https://mu2ewiki.fnal.gov/wiki/HPC (2025 and 2026
+  notes).
+  A checkout older than this key accepts the entry, ignores `site` and
+  submits to FermiGrid with no warning, so a `site` entry is pushed only
+  from a checkout that has `jobdesc.SITES`.
 - `inloc` and the resource keys are validated at EVERY door into the
   ledger — `json2jobdef --enqueue` (where a campaign is born) and
   `submissions set-entry` (editing a live campaign) — by one shared

@@ -112,8 +112,8 @@ Notes:
   otherwise the cnf would push to SAM and register no campaign, a silent
   no-op. `--enqueue` requires `--prod` in turn, because enqueue resolves
   the tarball from SAM.
-- `inloc` and any `memory`/`disk`/`expected_lifetime`/`code` in the
-  config are validated before anything is built, by the same validator
+- `inloc` and any `memory`/`disk`/`expected_lifetime`/`code`/`site` in
+  the config are validated before anything is built, by the same validator
   (`jobdesc.validate_entry_value`) that guards `submissions set-entry`.
   A misspelled `inloc` does not fail at runtime — `file_resolver`
   probes the declared area, then `disk`, `resilient`, `tape`, `stash`,
@@ -389,6 +389,46 @@ only way to set them, and it always wins over the built-in default
 (`2500MB` / `30GB` / `24h`). The *effective* values are frozen into the
 ledger row and campaign snapshot at submission time, so a later recovery
 or cron-fed slice reproduces exactly what the jobs originally ran with.
+
+Optional per-entry `"site"` key sends a campaign's jobs to a named grid
+site instead of FermiGrid. The table is `jobdesc.SITES`; today it holds
+`NERSC-Perlmutter-CPU` (Perlmutter through HEPCloud), and `fermigrid`
+names the default:
+
+```json
+{
+  "desc": "STMNeutralsToVD",
+  "dsconf": "MDC2025av",
+  "fcl": "Production/JobConfig/pileup/STM/NeutralsTo2VD.fcl",
+  "njobs": 20000,
+  "site": "NERSC-Perlmutter-CPU",
+  "inloc": "tape",
+  "outloc": { "*.art": "disk" },
+  "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025av/setup.sh",
+  "owner": "mu2e"
+}
+```
+
+For that site the submit command gets `--site NERSC-Perlmutter-CPU`,
+`--OS EL9` and `usage_model=OFFSITE`, drops `--singularity-image`,
+defaults to `10GB` disk and a `23h` lifetime (the queue limit is under
+24 h), and passes `--no-timing` to `mu2e` (TimeTracker's temporary files
+fill the 10 GB otherwise). An entry's own `disk` or `expected_lifetime`
+still wins. Recipe source: https://mu2ewiki.fnal.gov/wiki/HPC (2025 and
+2026 notes).
+
+- Refused for anyone but `mu2epro`: only the Production role matches
+  there, so a `site` campaign cannot be tested under your own account.
+- Refused for a `code` tarball entry (no RCDS at NERSC) and for
+  `runner: g4bl`.
+- A recovery of a site row keeps the site's lifetime instead of the 48h
+  floor; the 4000MB memory floor still applies.
+- A HEPCloud glidein is five whole nodes, so a handful of recovery jobs
+  wastes most of it. Send the tail back with
+  `submissions set-entry CAMP_ID site fermigrid --include-open-rows`.
+- A prodtools checkout older than this key accepts the entry, ignores
+  `site` and submits to FermiGrid. Push a `site` entry only from a
+  checkout that has `jobdesc.SITES`.
 
 The memory default sits above mu2egrid's `2000MB` deliberately: Mu2e
 primaries measure just over that line (VmHWM 2266 MB for
@@ -1245,7 +1285,8 @@ Verbs:
   tick and reach only future slices, never already-submitted rows.
 - `set-entry CAMP_ID KEY VALUE [--include-open-rows]` — the general form
   of the two retune verbs above: set one of `inloc`/`memory`/`disk`/
-  `expected_lifetime`/`code`/`prodtools_dir` on a live campaign's entry.
+  `expected_lifetime`/`code`/`prodtools_dir`/`site` on a live campaign's
+  entry.
   `prodtools_dir` is the cvmfs release the jobs run (section 3); a row
   created before releases were recorded has none and its recovery is
   refused until this is set **with** `--include-open-rows`. Give it a
