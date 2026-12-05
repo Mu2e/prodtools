@@ -143,6 +143,18 @@ SITES = {
         'expected_lifetime': '23h',
         'mu2e_options': '--no-timing',
     },
+    # FermiGrid AND the Open Science Grid: OFFSITE added to FermiGrid's
+    # two usage models, so a job takes whichever slot frees first. The
+    # same container as FermiGrid (OSG sites run it from cvmfs) and no
+    # --site pin, which would name one site. Few OSG pilots live 24h or
+    # offer 30GB a slot, so the defaults are smaller; an entry naming
+    # either keeps its own value.
+    'osg': {
+        'usage_model': 'OPPORTUNISTIC,DEDICATED,OFFSITE',
+        'keeps_container': True,
+        'disk': '10GB',
+        'expected_lifetime': '8h',
+    },
 }
 
 # Every entry key whose VALUE validate_entry_value knows how to check.

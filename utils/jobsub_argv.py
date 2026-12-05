@@ -251,7 +251,8 @@ def build_jobsub_argv(
 
     The entry's `site` key (jobdesc.site_of) names a grid site other than
     FermiGrid. Its recipe in jobdesc.SITES then replaces the usage model,
-    adds `--site` and `--OS`, drops `--singularity-image`, supplies the
+    adds `--site` and `--OS` and drops `--singularity-image` (unless the
+    recipe `keeps_container`, as `osg` does), supplies the
     disk and lifetime an entry does not name, and hands the site's mu2e
     options to the worker as an argument of the executable. Read from the
     ENTRY, so every slice and every recovery of a campaign goes where its
@@ -314,10 +315,12 @@ def build_jobsub_argv(
     if role:
         argv.extend(["--role", role])
     argv.extend(["-l", f"priority={priority}"])
-    if site:
+    if site and not site_cfg.get('keeps_container'):
         # The site's own recipe names the OS and no container image.
         argv.extend(["--site", site, "--OS", site_cfg['os']])
     else:
+        # FermiGrid, or a recipe that only widens the usage model (osg):
+        # the same container, and no --site pin.
         argv.extend(["--singularity-image", singularity_image])
     argv.extend(_env_args(env))
     # `--need-storage-modify` accumulates: WFOUTSTAGE plus whatever the
