@@ -10,7 +10,10 @@
         },
         "resampler_name": "CosmicResampler",
         "input_data": {
-            "sim.mu2e.CosmicDSStopsCRYAllTargetRegionR500.MDC2025bh.art": 1
+            "sim.mu2e.CosmicDSStopsCRYAllTargetRegionR500.MDC2025bh.art": {
+                "count": 1,
+                "max_nfiles": 400
+            }
         },
         "sequential_aux": true,
         "njobs": 400,
