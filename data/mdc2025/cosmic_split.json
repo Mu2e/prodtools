@@ -26,7 +26,7 @@
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     },
     {
-        "_comment": "Split cosmic stage 2, OUTSIDE dataset: the main stream on the full stage-1 files 0-399 with the R500 target-region filter inverted, so Geant4 runs only on the draws the target dataset does not cover; target + outside = the unfiltered main stream. Built from S2ResamplerSplitMainTargetRegion.fcl by overrides instead of a new Production file: the R500 cylinder (radius 500, z 5338-6404, margin 250, the skim's values), PrimaryPath written out with '!targetRegionFilter' (the path is SimJob MDC2025bh's expansion; recheck it on any other release), and seedFromEventID. genCounter stays first in the path, so the livetime counts every draw. 500,000 draws per job, job i on stage-1 file i, as in the Mu2eBO points.",
+        "_comment": "Split cosmic stage 2, OUTSIDE dataset: the main stream on all 20,000 full stage-1 files, the same files the target dataset covers through the skim, with the R500 target-region filter inverted, so Geant4 runs only on the draws the target dataset does not cover; target + outside = the unfiltered main stream. Built from S2ResamplerSplitMainTargetRegion.fcl by overrides instead of a new Production file: the R500 cylinder (radius 500, z 5338-6404, margin 250, the skim's values), PrimaryPath written out with '!targetRegionFilter' (the path is SimJob MDC2025bh's expansion; recheck it on any other release), and seedFromEventID. genCounter stays first in the path, so the livetime counts every draw. 500,000 draws per job, job i on stage-1 file i, as in the Mu2eBO points, so each stage-1 event is reused about 3.9 times (the target dataset reuses its events about 15.5 times; each dataset is normalized to its own livetime). max_nfiles sorts the file list.",
         "desc": "CosmicSplitS2OutsideR500",
         "dsconf": "MDC2025bh",
         "fcl": "Production/JobConfig/cosmic/S2ResamplerSplitMainTargetRegion.fcl",
@@ -43,11 +43,11 @@
         "input_data": {
             "sim.mu2e.CosmicDSStopsCRYAll.MDC2025ab.art": {
                 "count": 1,
-                "max_nfiles": 400
+                "max_nfiles": 20000
             }
         },
         "sequential_aux": true,
-        "njobs": 400,
+        "njobs": 20000,
         "events": 500000,
         "run": 1430,
         "inloc": "tape",
