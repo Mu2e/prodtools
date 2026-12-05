@@ -550,6 +550,17 @@ reading the code:
   A checkout older than this key accepts the entry, ignores `site` and
   submits to FermiGrid with no warning, so a `site` entry is pushed only
   from a checkout that has `jobdesc.SITES`.
+  The table also holds `osg`: FermiGrid AND the Open Science Grid. It
+  adds `OFFSITE` to FermiGrid's usage models
+  (`usage_model=OPPORTUNISTIC,DEDICATED,OFFSITE`), so a job takes
+  whichever slot frees first. Unlike NERSC it keeps the FermiGrid
+  container and passes no `--site` or `--OS` (the recipe's
+  `keeps_container`). It defaults to `10GB` disk and an `8h` lifetime,
+  because few OSG pilots offer 30GB a slot or live 24h. Show moving a
+  live campaign there with `submissions set-entry CAMP_ID site osg`.
+  Offsite jobs read their input over the WAN from Fermilab dCache, so a
+  resampler that reads one input event per draw can wait on I/O there;
+  check CPU/wall time of the first offsite jobs per site.
 - `inloc` and the resource keys are validated at EVERY door into the
   ledger — `json2jobdef --enqueue` (where a campaign is born) and
   `submissions set-entry` (editing a live campaign) — by one shared
