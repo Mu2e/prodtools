@@ -23,7 +23,7 @@
         "outloc": {
             "*.art": "tape"
         },
-        "memory": "4000MB",
+        "memory": "3000MB",
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     },
     {
