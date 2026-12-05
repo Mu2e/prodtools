@@ -1,6 +1,6 @@
 [
     {
-        "_comment": "Split cosmic stage 2, TARGET dataset (production plan 2026-12-04, AnalysisNotes/cosmic-design-scaling-2026-11/production-plan.md): the main stream on the R500 target-region skim (merge_filter.json CosmicDSStopsCRYAllTargetRegionR500, campaign 457). The skim kept 3,510,871 of the 51,711,220 events of stage-1 files 0-399 (6.79%), so 34,000 draws per job reuse each stage-1 event as often as 500,000 draws on a full stage-1 file; MaxEventsToSkip is computed from the skim's own events per file, so it scales the same way. Job i reads skim file i, made from stage-1 file i. Per-event Geant4 seeding (seedFromEventID) so design points rerun with these job definitions match this dataset event by event. Livetime comes from the skim's own GenEventCount (genCounter::TargetRegionSkim, set by this fcl).",
+        "_comment": "Split cosmic stage 2, TARGET dataset (production plan 2026-12-04, AnalysisNotes/cosmic-design-scaling-2026-11/production-plan.md): the main stream on the R500 target-region skim (merge_filter.json CosmicDSStopsCRYAllTargetRegionR500, campaigns 457 and 458), which covers all 20,000 stage-1 files one to one: 175,560,467 events, about 8,778 per file (6.79% of a stage-1 file). Stage 2 must read exactly one skim file per job: the cosmic resampler refuses a file with several SubRuns, and several single-SubRun files get the wrong livetime. 34,000 draws per job would reuse each stage-1 event as often as 500,000 draws on a full stage-1 file (about 3.9 times), but such jobs last only about 5 minutes. To make them longer, each job draws 136,000 events, four times as many, so each stage-1 event is reused about 15.5 times (about 17-23 minutes per job). The livetime, stage-1 livetime x draws / the skim file's event count, stays exact. MaxEventsToSkip is computed from the skim's own events per file. max_nfiles sorts the file list, so job i reads skim file i, made from stage-1 file i. Per-event Geant4 seeding (seedFromEventID) so design points rerun with these job definitions match this dataset event by event. Livetime comes from the skim's own GenEventCount (genCounter::TargetRegionSkim, set by this fcl).",
         "desc": "CosmicSplitS2TargetR500",
         "dsconf": "MDC2025bh",
         "fcl": "Production/JobConfig/cosmic/S2ResamplerSplitMainTargetRegionSkim.fcl",
@@ -12,12 +12,12 @@
         "input_data": {
             "sim.mu2e.CosmicDSStopsCRYAllTargetRegionR500.MDC2025bh.art": {
                 "count": 1,
-                "max_nfiles": 400
+                "max_nfiles": 20000
             }
         },
         "sequential_aux": true,
-        "njobs": 400,
-        "events": 34000,
+        "njobs": 20000,
+        "events": 136000,
         "run": 1430,
         "inloc": "disk",
         "outloc": {
