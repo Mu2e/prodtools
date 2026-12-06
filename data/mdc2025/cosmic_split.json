@@ -1,0 +1,139 @@
+[
+    {
+        "_comment": "Split cosmic stage 2, TARGET dataset (production plan 2026-12-04, AnalysisNotes/cosmic-design-scaling-2026-11/production-plan.md): the main stream on the R500 target-region skim (merge_filter.json CosmicDSStopsCRYAllTargetRegionR500, campaigns 457 and 458), which covers all 20,000 stage-1 files one to one: 175,560,467 events, about 8,778 per file (6.79% of a stage-1 file). Stage 2 must read exactly one skim file per job: the cosmic resampler refuses a file with several SubRuns, and several single-SubRun files get the wrong livetime. 34,000 draws per job would reuse each stage-1 event as often as 500,000 draws on a full stage-1 file (about 3.9 times), but such jobs last only about 5 minutes. To make them longer, each job draws 136,000 events, four times as many, so each stage-1 event is reused about 15.5 times (about 17-23 minutes per job). The livetime, stage-1 livetime x draws / the skim file's event count, stays exact. MaxEventsToSkip is computed from the skim's own events per file. max_nfiles sorts the file list, so job i reads skim file i, made from stage-1 file i. Per-event Geant4 seeding (seedFromEventID) so design points rerun with these job definitions match this dataset event by event. Livetime comes from the skim's own GenEventCount (genCounter::TargetRegionSkim, set by this fcl).",
+        "desc": "CosmicSplitS2TargetR500",
+        "dsconf": "MDC2025bh",
+        "fcl": "Production/JobConfig/cosmic/S2ResamplerSplitMainTargetRegionSkim.fcl",
+        "fcl_overrides": {
+            "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art",
+            "physics.producers.g4run.seedFromEventID": true
+        },
+        "resampler_name": "CosmicResampler",
+        "input_data": {
+            "sim.mu2e.CosmicDSStopsCRYAllTargetRegionR500.MDC2025bh.art": {
+                "count": 1,
+                "max_nfiles": 20000
+            }
+        },
+        "sequential_aux": true,
+        "njobs": 20000,
+        "events": 136000,
+        "run": 1430,
+        "inloc": "disk",
+        "outloc": {
+            "*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "Split cosmic stage 2, OUTSIDE dataset: the main stream on all 20,000 full stage-1 files, the same files the target dataset covers through the skim, with the R500 target-region filter inverted, so Geant4 runs only on the draws the target dataset does not cover; target + outside = the unfiltered main stream. Built from S2ResamplerSplitMainTargetRegion.fcl by overrides instead of a new Production file: the R500 cylinder (radius 500, z 5338-6404, margin 250, the skim's values), PrimaryPath written out with '!targetRegionFilter' (the path is SimJob MDC2025bh's expansion; recheck it on any other release), and seedFromEventID. genCounter stays first in the path, so the livetime counts every draw. 500,000 draws per job, job i on stage-1 file i, as in the Mu2eBO points, so each stage-1 event is reused about 3.9 times (the target dataset reuses its events about 15.5 times; each dataset is normalized to its own livetime). max_nfiles sorts the file list.",
+        "desc": "CosmicSplitS2OutsideR500",
+        "dsconf": "MDC2025bh",
+        "fcl": "Production/JobConfig/cosmic/S2ResamplerSplitMainTargetRegion.fcl",
+        "fcl_overrides": {
+            "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art",
+            "physics.filters.targetRegionFilter.radius": 500.0,
+            "physics.filters.targetRegionFilter.zMin": 5338.0,
+            "physics.filters.targetRegionFilter.zMax": 6404.0,
+            "physics.filters.targetRegionFilter.margin": 250.0,
+            "physics.PrimaryPath": ["genCounter", "cosmicTimeOffset", "CosmicResampler", "!targetRegionFilter", "copyStage1", "g4run", "g4consistentFilter", "StrawGasStepMaker", "CaloShowerStepMaker", "CrvSteps", "MakeSS", "PrimaryFilter", "compressDetStepMCs", "FindMCPrimary", "s2Counter", "signalCut"],
+            "physics.producers.g4run.seedFromEventID": true
+        },
+        "resampler_name": "CosmicResampler",
+        "input_data": {
+            "sim.mu2e.CosmicDSStopsCRYAll.MDC2025ab.art": {
+                "count": 1,
+                "max_nfiles": 20000
+            }
+        },
+        "sequential_aux": true,
+        "njobs": 20000,
+        "events": 500000,
+        "run": 1430,
+        "inloc": "tape",
+        "outloc": {
+            "*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "Split cosmic stage 2, DECAY dataset (muon decays in flight), unchanged S2ResamplerSplitMuDIF.fcl. 60 jobs of 500,000 draws (15% of the main jobs, as the S2PR1 validation's 30 of 200). Stage-1 files 1000-1059 (offset), so no decay job shares both its seed (1 + index) and its file with a main job.",
+        "desc": "CosmicSplitS2MuDIF",
+        "dsconf": "MDC2025bh",
+        "fcl": "Production/JobConfig/cosmic/S2ResamplerSplitMuDIF.fcl",
+        "fcl_overrides": {
+            "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art"
+        },
+        "resampler_name": "CosmicResampler",
+        "input_data": {
+            "sim.mu2e.CosmicDSStopsCRYAll.MDC2025ab.art": {
+                "count": 1,
+                "offset": 1000,
+                "max_nfiles": 60
+            }
+        },
+        "sequential_aux": true,
+        "njobs": 60,
+        "events": 500000,
+        "run": 1430,
+        "inloc": "tape",
+        "outloc": {
+            "*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "Family split of the TARGET stage 2 (FamilySplitSource, CosmicSignal selection in the same job). One stage-2 file per job. Push only after the stage-2 dataset is complete.",
+        "desc": "CosmicSplitSignalTargetR500",
+        "dsconf": "MDC2025bh",
+        "fcl": "Production/JobConfig/cosmic/S2FamilySplitMain.fcl",
+        "fcl_overrides": {
+            "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art"
+        },
+        "input_data": {
+            "dts.mu2e.CosmicSplitS2TargetR500.MDC2025bh.art": 1
+        },
+        "njobs": -1,
+        "inloc": "tape",
+        "outloc": {
+            "*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "Family split of the OUTSIDE stage 2. One stage-2 file per job. Push only after the stage-2 dataset is complete.",
+        "desc": "CosmicSplitSignalOutsideR500",
+        "dsconf": "MDC2025bh",
+        "fcl": "Production/JobConfig/cosmic/S2FamilySplitMain.fcl",
+        "fcl_overrides": {
+            "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art"
+        },
+        "input_data": {
+            "dts.mu2e.CosmicSplitS2OutsideR500.MDC2025bh.art": 1
+        },
+        "njobs": -1,
+        "inloc": "tape",
+        "outloc": {
+            "*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "Family split of the DECAY stage 2 (S2FamilySplitMuDIF.fcl). One stage-2 file per job. Push only after the stage-2 dataset is complete.",
+        "desc": "CosmicSplitSignalMuDIF",
+        "dsconf": "MDC2025bh",
+        "fcl": "Production/JobConfig/cosmic/S2FamilySplitMuDIF.fcl",
+        "fcl_overrides": {
+            "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art"
+        },
+        "input_data": {
+            "dts.mu2e.CosmicSplitS2MuDIF.MDC2025bh.art": 1
+        },
+        "njobs": -1,
+        "inloc": "tape",
+        "outloc": {
+            "*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    }
+]

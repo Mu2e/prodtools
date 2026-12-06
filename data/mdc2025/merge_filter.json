@@ -234,5 +234,32 @@
             "*.art": "disk"
         },
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bb/setup.sh"
+    },
+    {
+        "_comment": "Target-region skim of the cosmic stage-1 sample for stopping-target design studies (Mu2e/Production#622, Mu2e/Offline#2226): keeps the events in which a CRY muon's straight line passes within 250 mm of a cylinder of radius 500 mm around the DS axis over Mu2e z 5338-6404 (the 49-foil stacks of the stoptarget_6up6dn designs; the reach of 750 mm clears the outer proton absorber's wall at r 520-610 mm). About 6.8% of the events, so about 8,800 of a stage-1 file's 129,000 (local run of job 0: 8,781 of 129,195, 24 s, 0.47 GB, 13.6 MB out). One stage-1 file a job. Files 0-399 (the files of Mu2eBO's cosmic stage 2) ran first as cnf version 0 (campaign 457: max_nfiles 400, njobs 400); this entry, version 1, covers the rest, sorted files 400-19999 (offset 400), so the dataset ends with one skim file per stage-1 file. The skim keeps the stage-1 CosmicLivetime and replaces GenEventCount by its own count, so stage 2 on it must set genCounterLabel to genCounter::TargetRegionSkim. Stage 2 must read one skim file (one stage-1 SubRun) per job: the bh resampler refuses a file holding several SubRuns, and with several single-SubRun files it applies the last file's livetime per event to every draw (tested 2026-12-04). Both are in SimJob MDC2025bh (Offline v13_50_00, Production v02_29_00), the first release with them; the skim does no simulation, so the release need not match stage 2's code. A study with a longer stack or a moved inner proton absorber needs its own cylinder and dsconf.",
+        "desc": "CosmicDSStopsCRYAllTargetRegionR500",
+        "dsconf": "MDC2025bh",
+        "fcl": "Production/JobConfig/cosmic/S1TargetRegionSkim.fcl",
+        "fcl_overrides": {
+            "physics.filters.targetRegionFilter.radius": 500.0,
+            "physics.filters.targetRegionFilter.zMin": 5338.0,
+            "physics.filters.targetRegionFilter.zMax": 6404.0,
+            "physics.filters.targetRegionFilter.margin": 250.0,
+            "outputs.Output.fileName": "sim.owner.CosmicDSStopsCRYAllTargetRegionR500.version.sequencer.art"
+        },
+        "input_data": {
+            "sim.mu2e.CosmicDSStopsCRYAll.MDC2025ab.art": {
+                "count": 1,
+                "offset": 400,
+                "max_nfiles": 19600
+            }
+        },
+        "njobs": 19600,
+        "version": 1,
+        "inloc": "tape",
+        "outloc": {
+            "*.art": "disk"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     }
 ]
