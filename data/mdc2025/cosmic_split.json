@@ -57,7 +57,7 @@
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     },
     {
-        "_comment": "Split cosmic stage 2, DECAY dataset (muon decays in flight), unchanged S2ResamplerSplitMuDIF.fcl. 60 jobs of 500,000 draws (15% of the main jobs, as the S2PR1 validation's 30 of 200). Stage-1 files 1000-1059 (offset), so no decay job shares both its seed (1 + index) and its file with a main job.",
+        "_comment": "Split cosmic stage 2, DECAY dataset (muon decays in flight), unchanged S2ResamplerSplitMuDIF.fcl. 3,000 jobs of 500,000 draws: 15% of the outside dataset's draws, as in the validated runs (30 of 200, 240 of 1,600), near the best decay share the split validation found (11-12% of the particles). Livetime about 3.4e5 s. Stage-1 files 1000-3999 (offset 1000). The outside jobs read these files too, but with other seeds (1 + index), so no decay job shares both its seed and its file with a main job; the two streams count different particle families, so nothing is counted twice.",
         "desc": "CosmicSplitS2MuDIF",
         "dsconf": "MDC2025bh",
         "fcl": "Production/JobConfig/cosmic/S2ResamplerSplitMuDIF.fcl",
@@ -69,11 +69,11 @@
             "sim.mu2e.CosmicDSStopsCRYAll.MDC2025ab.art": {
                 "count": 1,
                 "offset": 1000,
-                "max_nfiles": 60
+                "max_nfiles": 3000
             }
         },
         "sequential_aux": true,
-        "njobs": 60,
+        "njobs": 3000,
         "events": 500000,
         "run": 1430,
         "inloc": "tape",
