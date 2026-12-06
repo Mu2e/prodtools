@@ -161,5 +161,43 @@
             "*.art": "tape"
         },
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "One generic draining reco cnf for the Run 1A on-spill digitization at MDC2025bh with Sim_best v2_0 (the entry above), modeled on the MDC2025be generic -OnSpill reco entry. It takes every dig dataset matching input_pattern, one dig file per job, so the outside and decay datasets join as their digitization lands. A local test on a target dig file of 1511 events (made from 2000 family-split events): 77 ms CPU per event, 343 MB out, VmHWM 1.15 GB. A full dig file (about 42,000 events) means about 0.9 h CPU per job and a 9.6 GB mcs file.",
+        "desc": "reco",
+        "dsconf": "MDC2025bh_best_v2_0",
+        "tarball_append": "-OnSpill",
+        "generic_tarball": true,
+        "input_pattern": "dig.mu2e.%OnSpill.MDC2025bh_best_v2_0.art",
+        "prestage": true,
+        "fcl": "Production/JobConfig/recoMC/OnSpill.fcl",
+        "fcl_overrides": {
+            "outputs.LoopHelixOutput.fileName": "mcs.owner.{desc}.version.sequencer.art",
+            "services.DbService.purpose": "Sim_best",
+            "services.DbService.version": "v2_0"
+        },
+        "inloc": "tape",
+        "outloc": {
+            "mcs.*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "One generic draining ntuple cnf for the Run 1A on-spill reco at MDC2025bh (the entry above), modeled on the MDC2025be generic -OnSpill ntuple entry: from_mcs-primary.fcl on AnalysisMDC2025 v02_04_00, the newest. A local test on the bh reco output ran in 8 s and wrote evtwt with nwts 2, PBIWeight 1 and the FamilySplit weight (0.01 to 1, mean 0.034), so the family-split weights reach the ntuple.",
+        "desc": "evnt",
+        "dsconf": "MDC2025bh_best_v2_0",
+        "tarball_append": "-OnSpill",
+        "generic_tarball": true,
+        "input_pattern": "mcs.mu2e.%OnSpill.MDC2025bh_best_v2_0.art",
+        "prestage": true,
+        "fcl": "EventNtuple/fcl/from_mcs-primary.fcl",
+        "fcl_overrides": {
+            "services.TFileService.fileName": "nts.owner.{desc}.version.sequencer.root"
+        },
+        "inloc": "tape",
+        "outloc": {
+            "nts.*.root": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/AnalysisMDC2025/v02_04_00/setup.sh"
     }
 ]
