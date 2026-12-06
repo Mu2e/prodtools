@@ -23129,6 +23129,26 @@ class TestSiteEntry(unittest.TestCase):
             argv[-2], 'file:///cvmfs/fake/prodtools/v0.0.0/bin/runjob.sh')
         self.assertEqual(argv[-1], '--mu2e-options=--no-timing')
 
+    def test_osg_widens_the_usage_model_and_keeps_the_container(self):
+        # osg adds OFFSITE to FermiGrid's usage models. It keeps the
+        # FermiGrid container and pins no site: --site osg would match
+        # nothing, and dropping the image would run on the bare OSG node.
+        argv = self._argv({'site': 'osg'})
+        self.assertEqual(self._value(argv, '--resource-provides'),
+                         'usage_model=OPPORTUNISTIC,DEDICATED,OFFSITE')
+        self.assertIn('--singularity-image', argv)
+        self.assertNotIn('--site', argv)
+        self.assertNotIn('--OS', argv)
+        self.assertEqual(self._value(argv, '--disk'), '10GB')
+        self.assertEqual(self._value(argv, '--expected-lifetime'), '8h')
+        self.assertEqual(self._value(argv, '--memory'), '2500MB')
+        self.assertEqual(
+            argv[-1], 'file:///cvmfs/fake/prodtools/v0.0.0/bin/runjob.sh')
+
+    def test_osg_is_a_valid_site_value(self):
+        from utils.jobdesc import validate_entry_value
+        validate_entry_value('site', 'osg')
+
     def test_explicit_resources_win_over_the_site_defaults(self):
         argv = self._argv({'site': self.NERSC}, memory='4000MB',
                           disk='8GB', expected_lifetime='12h')
