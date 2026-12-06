@@ -83,7 +83,7 @@
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     },
     {
-        "_comment": "Family split of the TARGET stage 2 (FamilySplitSource, CosmicSignal selection in the same job). One stage-2 file per job. Push only after the stage-2 dataset is complete.",
+        "_comment": "Family split of the TARGET stage 2 (FamilySplitSource, CosmicSignal selection in the same job). 100 stage-2 files per job, so about 200 jobs: one file per job would make 20,000 jobs of about 15 s each and 16 MB outputs. A local test with 20 files read every SubRun and kept each one's livetime (55 s CPU, VmHWM 978 MB). Each output then holds about 56,000 events, about 1.8 GB. Push only after the stage-2 dataset is complete.",
         "desc": "CosmicSplitSignalTargetR500",
         "dsconf": "MDC2025bh",
         "fcl": "Production/JobConfig/cosmic/S2FamilySplitMain.fcl",
@@ -91,7 +91,7 @@
             "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art"
         },
         "input_data": {
-            "dts.mu2e.CosmicSplitS2TargetR500.MDC2025bh.art": 1
+            "dts.mu2e.CosmicSplitS2TargetR500.MDC2025bh.art": 100
         },
         "njobs": -1,
         "inloc": "tape",
@@ -101,7 +101,7 @@
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     },
     {
-        "_comment": "Family split of the OUTSIDE stage 2. One stage-2 file per job. Push only after the stage-2 dataset is complete.",
+        "_comment": "Family split of the OUTSIDE stage 2. 100 stage-2 files per job, as for the target (about 200 jobs). Push only after the stage-2 dataset is complete.",
         "desc": "CosmicSplitSignalOutsideR500",
         "dsconf": "MDC2025bh",
         "fcl": "Production/JobConfig/cosmic/S2FamilySplitMain.fcl",
@@ -109,7 +109,7 @@
             "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art"
         },
         "input_data": {
-            "dts.mu2e.CosmicSplitS2OutsideR500.MDC2025bh.art": 1
+            "dts.mu2e.CosmicSplitS2OutsideR500.MDC2025bh.art": 100
         },
         "njobs": -1,
         "inloc": "tape",
@@ -119,7 +119,7 @@
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     },
     {
-        "_comment": "Family split of the DECAY stage 2 (S2FamilySplitMuDIF.fcl). One stage-2 file per job. Push only after the stage-2 dataset is complete.",
+        "_comment": "Family split of the DECAY stage 2 (S2FamilySplitMuDIF.fcl). 100 stage-2 files per job, as for the target (about 50 jobs). Push only after the stage-2 dataset is complete.",
         "desc": "CosmicSplitSignalMuDIF",
         "dsconf": "MDC2025bh",
         "fcl": "Production/JobConfig/cosmic/S2FamilySplitMuDIF.fcl",
@@ -127,7 +127,7 @@
             "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art"
         },
         "input_data": {
-            "dts.mu2e.CosmicSplitS2MuDIF.MDC2025bh.art": 1
+            "dts.mu2e.CosmicSplitS2MuDIF.MDC2025bh.art": 100
         },
         "njobs": -1,
         "inloc": "tape",
