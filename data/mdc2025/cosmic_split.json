@@ -135,5 +135,31 @@
             "*.art": "tape"
         },
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "Run 1A on-spill digitization (no pileup) of the three split CosmicSignal datasets, set up as the official unmixed MDC2025be_best_v2_0 entry in digi.json: OnSpill_run1a.fcl pins the Run 1A trigger, Sim_best v2_0 the Run 1A tracker. One family-split file (100 stage-2 files, about 56,000 events) per job. Push each only after its family split is complete.",
+        "dsconf": "MDC2025bh_best_v2_0",
+        "fcl": "Production/JobConfig/digitize/OnSpill_run1a.fcl",
+        "input_data": [
+            {
+                "dts.mu2e.CosmicSplitSignalTargetR500.MDC2025bh.art": 1
+            },
+            {
+                "dts.mu2e.CosmicSplitSignalOutsideR500.MDC2025bh.art": 1
+            },
+            {
+                "dts.mu2e.CosmicSplitSignalMuDIF.MDC2025bh.art": 1
+            }
+        ],
+        "fcl_overrides": {
+            "services.DbService.purpose": "Sim_best",
+            "services.DbService.version": "v2_0",
+            "outputs.Output.fileName": "dig.owner.{desc}OnSpill.version.sequencer.art"
+        },
+        "inloc": "tape",
+        "outloc": {
+            "*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     }
 ]
