@@ -261,5 +261,23 @@
             "*.art": "disk"
         },
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "dts.mu2e.CosmicSignal.MDC2025ap.art with its stage-2 CosmicLivetime corrected. Its resampler ran before Mu2e/Offline#1940 (Offline v13_36_00) and stored floor(N/G) = 3 times the stage-1 livetime instead of N/G times it (N = 500,000 draws per stage-2 job, G = stage-1 events after filters, about 129,291), so the stored livetime is low by a factor 1.2891 (500,000 / 129,291 / 3; sampled SubRuns 1.284-1.294). RescaleLivetime.fcl (Offline CosmicLivetimeRescaler, in SimJob MDC2025bi) multiplies each SubRun's CosmicLivetime by that factor and copies the events unchanged. One input file per job, so the 5,000 output files match the input one to one. The input is on persistent disk; the output goes there too, like the original.",
+        "desc": "CosmicSignal",
+        "dsconf": "MDC2025bi",
+        "fcl": "Production/JobConfig/cosmic/RescaleLivetime.fcl",
+        "fcl_overrides": {
+            "physics.producers.CosmicResampler.scale": 1.2891,
+            "outputs.Output.fileName": "dts.owner.CosmicSignal.version.sequencer.art"
+        },
+        "input_data": {
+            "dts.mu2e.CosmicSignal.MDC2025ap.art": 1
+        },
+        "inloc": "disk",
+        "outloc": {
+            "*.art": "disk"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh"
     }
 ]

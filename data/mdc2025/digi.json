@@ -865,5 +865,47 @@
             "*.art": "tape"
         },
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh"
+    },
+    {
+        "_comment": "Off-spill cosmics digitization at MDC2025bi with Sim_best v2_0 (Run 1A tracker). Redo of the MDC2025be_best_v2_0 entry from the livetime-corrected dts (merge_filter.json CosmicSignal MDC2025bi, campaign 558: each SubRun's CosmicLivetime times 1.2891, events unchanged), because the be off-spill set was digitized from CosmicSignal MDC2025ap and carries a livetime 1.2891 times too small. Plain OffSpill.fcl: the digitize prolog defaults to the Run 1A trigger tuning. 50 dts files per job, 100 jobs, as at be. The dts are on persistent disk. Reco and ntuples come from the generic off-spill entries at the same dsconf (reco.json, evntuple.json).",
+        "desc": "CosmicSignalOffSpill",
+        "dsconf": "MDC2025bi_best_v2_0",
+        "fcl": "Production/JobConfig/digitize/OffSpill.fcl",
+        "input_data": {
+            "dts.mu2e.CosmicSignal.MDC2025bi.art": 50
+        },
+        "fcl_overrides": {
+            "services.DbService.purpose": "Sim_best",
+            "services.DbService.version": "v2_0",
+            "outputs.Output.fileName": "dig.owner.{desc}.version.sequencer.art"
+        },
+        "inloc": "disk",
+        "outloc": {
+            "*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh"
+    },
+    {
+        "_comment": "Off-spill cosmics digitization for Run 2 (nominal tracker) at MDC2025bi with Sim_best v1_5. Redo of the MDC2025be_best_v1_5 entry from the livetime-corrected dts (merge_filter.json CosmicSignal MDC2025bi, campaign 558: each SubRun's CosmicLivetime times 1.2891, events unchanged), because the be off-spill set was digitized from CosmicSignal MDC2025ap and carries a livetime 1.2891 times too small. Same includes as the be entry: the Run 2 trigger conditions file is the base include (its values are bound with @protect_ignore and the first binding wins), then OffSpill.fcl and digitize/run2_epilog.fcl. 50 dts files per job, 100 jobs, as at be. The dts are on persistent disk. Reco and ntuples come from the generic off-spill entries at the same dsconf (reco.json, evntuple.json).",
+        "desc": "CosmicSignalOffSpill",
+        "dsconf": "MDC2025bi_best_v1_5",
+        "fcl": "mu2e-trig-config/core/conditions/run2.fcl",
+        "input_data": {
+            "dts.mu2e.CosmicSignal.MDC2025bi.art": 50
+        },
+        "fcl_overrides": {
+            "#include": [
+                "Production/JobConfig/digitize/OffSpill.fcl",
+                "Production/JobConfig/digitize/run2_epilog.fcl"
+            ],
+            "services.DbService.purpose": "Sim_best",
+            "services.DbService.version": "v1_5",
+            "outputs.Output.fileName": "dig.owner.{desc}.version.sequencer.art"
+        },
+        "inloc": "disk",
+        "outloc": {
+            "*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh"
     }
 ]
