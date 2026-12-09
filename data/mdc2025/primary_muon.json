@@ -1923,5 +1923,78 @@
             "*.art": "tape"
         },
         "sequential_aux": true
+    },
+    {
+        "_comment": "Leading-log (radiative) mu- to e- conversion electrons at MDC2025bi, remade because Offline#2224 (first in SimJob MDC2025bi) fixed the ceLeadingLog spectrum and its binning; the MDC2025ap files have the old spectrum. Same stops, events and job count as MDC2025ap, with the Run 1A geometry and field of the MDC2025ba entry. Output on disk: it is the input of the MDC2025bi_best_v2_0 Mix1BB entry in mix.json.",
+        "desc": "CeMLeadingLog",
+        "dsconf": "MDC2025bi",
+        "fcl": "Production/JobConfig/primary/CeMLeadingLog.fcl",
+        "resampler_name": "TargetStopResampler",
+        "input_data": {
+            "sim.mu2e.MuminusStopsCat.MDC2025ac.art": 1
+        },
+        "events": 5000,
+        "njobs": 2000,
+        "fcl_overrides": {
+            "services.GeometryService.inputFile": "Offline/Mu2eG4/geom/geom_run1_a.txt",
+            "services.GeometryService.bFieldFile": "Offline/Mu2eG4/geom/bfgeom_no_tsu_ps_v01.txt"
+        },
+        "run": 1430,
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh",
+        "owner": "mu2e",
+        "inloc": "tape",
+        "outloc": {
+            "*.art": "disk"
+        },
+        "sequential_aux": true
+    },
+    {
+        "_comment": "Leading-log (radiative) mu- to e+ conversion electrons at MDC2025bi, remade because Offline#2224 (first in SimJob MDC2025bi) fixed the ceLeadingLog spectrum and its binning; the MDC2025ap files have the old spectrum. Same stops, events and job count as MDC2025ap, with the Run 1A geometry and field of the MDC2025ba entry. Output on disk: it is the input of the MDC2025bi_best_v2_0 Mix1BB entry in mix.json.",
+        "desc": "CePLeadingLog",
+        "dsconf": "MDC2025bi",
+        "fcl": "Production/JobConfig/primary/CePLeadingLog.fcl",
+        "resampler_name": "TargetStopResampler",
+        "input_data": {
+            "sim.mu2e.MuminusStopsCat.MDC2025ac.art": 1
+        },
+        "events": 5000,
+        "njobs": 2000,
+        "fcl_overrides": {
+            "services.GeometryService.inputFile": "Offline/Mu2eG4/geom/geom_run1_a.txt",
+            "services.GeometryService.bFieldFile": "Offline/Mu2eG4/geom/bfgeom_no_tsu_ps_v01.txt"
+        },
+        "run": 1430,
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh",
+        "owner": "mu2e",
+        "inloc": "tape",
+        "outloc": {
+            "*.art": "disk"
+        },
+        "sequential_aux": true
+    },
+    {
+        "_comment": "Run 1A high-energy muon-capture protons at MDC2025bi, remade because Production#611 (first in SimJob MDC2025bi) moved MuCapProtonTail.fcl to the MuCapProton.fcl base, which draws from the TWIST-based MuCapChargedSpectrum of Offline#2159 instead of the old ejectedProtons shape. Same stops, geometry override, filter, memory and sizing (200 x 500k draws) as MDC2025bb. Output on disk: it is the one-file-per-job input of the MDC2025bi_best_v2_0 Mix1BB entry in mix.json.",
+        "desc": "MuCapProtonTail",
+        "dsconf": "MDC2025bi",
+        "fcl": "Production/JobConfig/primary/MuCapProtonTail.fcl",
+        "fcl_overrides": {
+            "services.GeometryService.inputFile": "Offline/Mu2eG4/geom/geom_run1_a.txt",
+            "physics.filters.PrimaryFilter.MinimumSumCaloStepE": 20
+        },
+        "resampler_name": "TargetStopResampler",
+        "input_data": {
+            "sim.mu2e.MuminusStopsCat.MDC2025ac.art": 1
+        },
+        "events": 500000,
+        "njobs": 200,
+        "run": 1430,
+        "memory": "3000MB",
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh",
+        "owner": "mu2e",
+        "inloc": "tape",
+        "outloc": {
+            "*.art": "disk"
+        },
+        "sequential_aux": true
     }
 ]

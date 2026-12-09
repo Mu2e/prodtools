@@ -892,5 +892,344 @@
                 "#include": "Production/JobConfig/mixing/NoPrimary.fcl"
             }
         ]
+    },
+    {
+        "_comment": "Run 1A Mix1BB of the flat e-, e+ and mu- samples at MDC2025bi_best_v2_0: the MDC2025be_best_v2_0 entry above, redone on the newer release. SimJob MDC2025bi (Offline v13_51_00) brings to the mixing step the new CRV single-photoelectron waveform (Offline#2228), the MPR trigger MC truth and the mixed-sample trigger bit numbers (Production#612), and the trigger track-finding fixes since Offline v13_47_01. Same dts, pileup, Sim_best v2_0, Mix_run1a.fcl, files per job and job count (4500).",
+        "input_data": [
+            {
+                "dts.mu2e.FlateMinus.MDC2025ap.art": 1
+            },
+            {
+                "dts.mu2e.FlatePlus.MDC2025ap.art": 1
+            },
+            {
+                "dts.mu2e.FlatMuMinus.MDC2025ap.art": 1
+            }
+        ],
+        "pileup_datasets": [
+            {
+                "dts.mu2e.MuBeamFlashCat.MDC2025ac.art": 1,
+                "dts.mu2e.EleBeamFlashCat.MDC2025ac.art": 25,
+                "dts.mu2e.NeutralsFlashCat.MDC2025ad.art": 1,
+                "dts.mu2e.MuStopPileupCat.MDC2025ac.art": 2
+            }
+        ],
+        "dsconf": [
+            "MDC2025bi_best_v2_0"
+        ],
+        "pbeam": [
+            "Mix1BB"
+        ],
+        "owner": [
+            "mu2e"
+        ],
+        "simjob_setup": [
+            "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh"
+        ],
+        "fcl": [
+            "Production/JobConfig/mixing/Mix_run1a.fcl"
+        ],
+        "inloc": [
+            "resilient"
+        ],
+        "outloc": [
+            {
+                "dig.mu2e.*.art": "tape"
+            }
+        ],
+        "fcl_overrides": [
+            {
+                "services.DbService.purpose": "Sim_best",
+                "services.DbService.version": "v2_0",
+                "physics.producers.PBISim.SDF": 0.8,
+                "outputs.Output.fileName": "dig.owner.{desc}.version.sequencer.art"
+            }
+        ]
+    },
+    {
+        "_comment": "Remix at MDC2025bi_best_v2_0 of the other Run 1A Mix1BB samples of the MDC2025be_best_v2_0 round, with the same dts, pileup and files per job. SimJob MDC2025bi (Offline v13_51_00) brings to the mixing step the new CRV single-photoelectron waveform (Offline#2228), the MPR trigger MC truth and the mixed-sample trigger bit numbers (Production#612), and the trigger track-finding fixes since Offline v13_47_01. Left out: CeMLeadingLog and CePLeadingLog, whose generated spectrum changed in Offline#2224, and MuCapProtonTail, whose generator changed in Production#611; their dts need new primaries at MDC2025bi first. MuCap1809keVCalo has its own keep-all entry below, and NoPrimary is the next entry.",
+        "input_data": [
+            {
+                "dts.mu2e.DIOtail95.MDC2025ap.art": 5
+            },
+            {
+                "dts.mu2e.RPCExternalPhysical.MDC2025ap.art": 5
+            },
+            {
+                "dts.mu2e.RPCInternalPhysical.MDC2025ap.art": 5
+            },
+            {
+                "dts.mu2e.RMCPhaseSpace0NExternal.MDC2025at.art": 14
+            },
+            {
+                "dts.mu2e.RMCPhaseSpace1NExternal.MDC2025at.art": 14
+            },
+            {
+                "dts.mu2e.RMCPhaseSpace0NInternal.MDC2025at.art": 5
+            },
+            {
+                "dts.mu2e.RMCPhaseSpace1NInternal.MDC2025at.art": 10
+            },
+            {
+                "dts.mu2e.IPAMuminusMichel.MDC2025ap.art": 5
+            },
+            {
+                "dts.mu2e.PbarResampling.MDC2025ar.art": 10
+            },
+            {
+                "dts.mu2e.CosmicSignal.MDC2025ap.art": 10
+            },
+            {
+                "dts.mu2e.FlatGamma.MDC2025ap.art": 5
+            },
+            {
+                "dts.mu2e.FlatGammaCalo.MDC2025ap.art": 5
+            },
+            {
+                "dts.mu2e.MuCapNeutronTailCalo.MDC2025bb.art": 1
+            },
+            {
+                "dts.mu2e.PolyFlatGammaCalo.MDC2025bb.art": 1
+            },
+            {
+                "dts.mu2e.BNVEmDarkFermion_m1_840.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVEmDarkFermion_m1_860.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVEmDarkFermion_m1_880.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVEmDarkFermion_m1_900.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVEmDarkFermion_m1_915.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascade_m1_840.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascade_m1_870.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascade_m1_900.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascade_m1_900_mA45.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascade_m1_930.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascadeElectron_m1_870.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascadeElectron_m1_900.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascadeLongLived_tau_10ns.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascadeLongLived_tau_30ns.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascadeLongLived_tau_100ns.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascadeLongLived_tau_300ns.MDC2025bd.art": 1
+            },
+            {
+                "dts.mu2e.BNVDarkCascadeLongLived_tau_1000ns.MDC2025bd.art": 1
+            }
+        ],
+        "pileup_datasets": [
+            {
+                "dts.mu2e.MuBeamFlashCat.MDC2025ac.art": 1,
+                "dts.mu2e.EleBeamFlashCat.MDC2025ac.art": 25,
+                "dts.mu2e.NeutralsFlashCat.MDC2025ad.art": 1,
+                "dts.mu2e.MuStopPileupCat.MDC2025ac.art": 2
+            }
+        ],
+        "dsconf": [
+            "MDC2025bi_best_v2_0"
+        ],
+        "pbeam": [
+            "Mix1BB"
+        ],
+        "owner": [
+            "mu2e"
+        ],
+        "simjob_setup": [
+            "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh"
+        ],
+        "fcl": [
+            "Production/JobConfig/mixing/Mix_run1a.fcl"
+        ],
+        "inloc": [
+            "resilient"
+        ],
+        "outloc": [
+            {
+                "dig.mu2e.*.art": "tape"
+            }
+        ],
+        "fcl_overrides": [
+            {
+                "services.DbService.purpose": "Sim_best",
+                "services.DbService.version": "v2_0",
+                "physics.producers.PBISim.SDF": 0.8,
+                "outputs.Output.fileName": "dig.owner.{desc}.version.sequencer.art"
+            }
+        ]
+    },
+    {
+        "_comment": "NoPrimary (pileup only) remix at MDC2025bi_best_v2_0 with Sim_best v2_0 and the Run 1A trigger. Needs NoPrimary.fcl, which keeps every event that digitizes. One dts file (2000 events) per job, 2000 jobs, as at MDC2025be_best_v2_0.",
+        "input_data": [
+            {
+                "dts.mu2e.NoPrimary.MDC2025af.art": 1
+            }
+        ],
+        "pileup_datasets": [
+            {
+                "dts.mu2e.MuBeamFlashCat.MDC2025ac.art": 1,
+                "dts.mu2e.EleBeamFlashCat.MDC2025ac.art": 25,
+                "dts.mu2e.NeutralsFlashCat.MDC2025ad.art": 1,
+                "dts.mu2e.MuStopPileupCat.MDC2025ac.art": 2
+            }
+        ],
+        "dsconf": [
+            "MDC2025bi_best_v2_0"
+        ],
+        "pbeam": [
+            "Mix1BB"
+        ],
+        "owner": [
+            "mu2e"
+        ],
+        "simjob_setup": [
+            "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh"
+        ],
+        "fcl": [
+            "Production/JobConfig/mixing/Mix_run1a.fcl"
+        ],
+        "inloc": [
+            "resilient"
+        ],
+        "outloc": [
+            {
+                "dig.mu2e.*.art": "tape"
+            }
+        ],
+        "fcl_overrides": [
+            {
+                "services.DbService.purpose": "Sim_best",
+                "services.DbService.version": "v2_0",
+                "physics.producers.PBISim.SDF": 0.8,
+                "outputs.Output.fileName": "dig.owner.{desc}.version.sequencer.art",
+                "#include": "Production/JobConfig/mixing/NoPrimary.fcl"
+            }
+        ]
+    },
+    {
+        "_comment": "Keep-all MuCap1809keVCalo Mix1BB at MDC2025bi_best_v2_0 with Sim_best v2_0 and the Run 1A trigger, in its own entry with NoPrimary.fcl from the start: the 1.809 MeV photon never passes the trigger paths. Same dts, pileup and 5 dts files per job as the MDC2025be_best_v2_0-001 redo: 200 jobs.",
+        "input_data": [
+            {
+                "dts.mu2e.MuCap1809keVCalo.MDC2025ar.art": 5
+            }
+        ],
+        "pileup_datasets": [
+            {
+                "dts.mu2e.MuBeamFlashCat.MDC2025ac.art": 1,
+                "dts.mu2e.EleBeamFlashCat.MDC2025ac.art": 25,
+                "dts.mu2e.NeutralsFlashCat.MDC2025ad.art": 1,
+                "dts.mu2e.MuStopPileupCat.MDC2025ac.art": 2
+            }
+        ],
+        "dsconf": [
+            "MDC2025bi_best_v2_0"
+        ],
+        "pbeam": [
+            "Mix1BB"
+        ],
+        "owner": [
+            "mu2e"
+        ],
+        "simjob_setup": [
+            "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh"
+        ],
+        "fcl": [
+            "Production/JobConfig/mixing/Mix_run1a.fcl"
+        ],
+        "inloc": [
+            "resilient"
+        ],
+        "outloc": [
+            {
+                "dig.mu2e.*.art": "tape"
+            }
+        ],
+        "fcl_overrides": [
+            {
+                "services.DbService.purpose": "Sim_best",
+                "services.DbService.version": "v2_0",
+                "physics.producers.PBISim.SDF": 0.8,
+                "outputs.Output.fileName": "dig.owner.{desc}.version.sequencer.art",
+                "#include": "Production/JobConfig/mixing/NoPrimary.fcl"
+            }
+        ]
+    },
+    {
+        "_comment": "Run 1A Mix1BB at MDC2025bi_best_v2_0 of the three primaries remade at MDC2025bi (campaigns 474-476): CeMLeadingLog and CePLeadingLog with the ceLeadingLog spectrum fixed in Offline#2224, and MuCapProtonTail with the TWIST-based spectrum of Production#611. Same pileup, Sim_best v2_0 and Mix_run1a.fcl as the other MDC2025bi_best_v2_0 mixes, and the same files per job as at MDC2025be: 500 + 400 + 200 = 1,100 jobs. The new primaries hold 5,502,543, 4,685,120 and 2,281,272 events.",
+        "input_data": [
+            {
+                "dts.mu2e.CeMLeadingLog.MDC2025bi.art": 4
+            },
+            {
+                "dts.mu2e.CePLeadingLog.MDC2025bi.art": 5
+            },
+            {
+                "dts.mu2e.MuCapProtonTail.MDC2025bi.art": 1
+            }
+        ],
+        "pileup_datasets": [
+            {
+                "dts.mu2e.MuBeamFlashCat.MDC2025ac.art": 1,
+                "dts.mu2e.EleBeamFlashCat.MDC2025ac.art": 25,
+                "dts.mu2e.NeutralsFlashCat.MDC2025ad.art": 1,
+                "dts.mu2e.MuStopPileupCat.MDC2025ac.art": 2
+            }
+        ],
+        "dsconf": [
+            "MDC2025bi_best_v2_0"
+        ],
+        "pbeam": [
+            "Mix1BB"
+        ],
+        "owner": [
+            "mu2e"
+        ],
+        "simjob_setup": [
+            "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh"
+        ],
+        "fcl": [
+            "Production/JobConfig/mixing/Mix_run1a.fcl"
+        ],
+        "inloc": [
+            "resilient"
+        ],
+        "outloc": [
+            {
+                "dig.mu2e.*.art": "tape"
+            }
+        ],
+        "fcl_overrides": [
+            {
+                "services.DbService.purpose": "Sim_best",
+                "services.DbService.version": "v2_0",
+                "physics.producers.PBISim.SDF": 0.8,
+                "outputs.Output.fileName": "dig.owner.{desc}.version.sequencer.art"
+            }
+        ]
     }
 ]
