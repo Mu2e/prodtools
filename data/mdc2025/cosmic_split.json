@@ -57,7 +57,7 @@
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     },
     {
-        "_comment": "Split cosmic stage 2, DECAY dataset (muon decays in flight), unchanged S2ResamplerSplitMuDIF.fcl. 60 jobs of 500,000 draws (15% of the main jobs, as the S2PR1 validation's 30 of 200). Stage-1 files 1000-1059 (offset), so no decay job shares both its seed (1 + index) and its file with a main job.",
+        "_comment": "Split cosmic stage 2, DECAY dataset (muon decays in flight), unchanged S2ResamplerSplitMuDIF.fcl. 5,000 jobs of 500,000 draws: 25% of the outside dataset's draws, about twice the best decay share the split validation found (11-12% of the particles), as insurance, since that share was not measured with these datasets. A local 100,000-draw job cost 1.2-1.3 times the outside job per draw, so the extra 2,000 jobs are cheap. Livetime about 5.7e5 s. Stage-1 files 1000-5999 (offset 1000). The outside jobs read these files too, but with other seeds (1 + index), so no decay job shares both its seed and its file with a main job; the two streams count different particle families, so nothing is counted twice.",
         "desc": "CosmicSplitS2MuDIF",
         "dsconf": "MDC2025bh",
         "fcl": "Production/JobConfig/cosmic/S2ResamplerSplitMuDIF.fcl",
@@ -69,11 +69,11 @@
             "sim.mu2e.CosmicDSStopsCRYAll.MDC2025ab.art": {
                 "count": 1,
                 "offset": 1000,
-                "max_nfiles": 60
+                "max_nfiles": 5000
             }
         },
         "sequential_aux": true,
-        "njobs": 60,
+        "njobs": 5000,
         "events": 500000,
         "run": 1430,
         "inloc": "tape",
@@ -83,7 +83,7 @@
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     },
     {
-        "_comment": "Family split of the TARGET stage 2 (FamilySplitSource, CosmicSignal selection in the same job). One stage-2 file per job. Push only after the stage-2 dataset is complete.",
+        "_comment": "Family split of the TARGET stage 2 (FamilySplitSource, CosmicSignal selection in the same job). 100 stage-2 files per job, so about 200 jobs: one file per job would make 20,000 jobs of about 15 s each and 16 MB outputs. A local test with 20 files read every SubRun and kept each one's livetime (55 s CPU, VmHWM 978 MB). Each output then holds about 56,000 events, about 1.8 GB. Push only after the stage-2 dataset is complete.",
         "desc": "CosmicSplitSignalTargetR500",
         "dsconf": "MDC2025bh",
         "fcl": "Production/JobConfig/cosmic/S2FamilySplitMain.fcl",
@@ -91,7 +91,7 @@
             "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art"
         },
         "input_data": {
-            "dts.mu2e.CosmicSplitS2TargetR500.MDC2025bh.art": 1
+            "dts.mu2e.CosmicSplitS2TargetR500.MDC2025bh.art": 100
         },
         "njobs": -1,
         "inloc": "tape",
@@ -101,7 +101,7 @@
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     },
     {
-        "_comment": "Family split of the OUTSIDE stage 2. One stage-2 file per job. Push only after the stage-2 dataset is complete.",
+        "_comment": "Family split of the OUTSIDE stage 2. 100 stage-2 files per job, as for the target (about 200 jobs). Push only after the stage-2 dataset is complete.",
         "desc": "CosmicSplitSignalOutsideR500",
         "dsconf": "MDC2025bh",
         "fcl": "Production/JobConfig/cosmic/S2FamilySplitMain.fcl",
@@ -109,7 +109,7 @@
             "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art"
         },
         "input_data": {
-            "dts.mu2e.CosmicSplitS2OutsideR500.MDC2025bh.art": 1
+            "dts.mu2e.CosmicSplitS2OutsideR500.MDC2025bh.art": 100
         },
         "njobs": -1,
         "inloc": "tape",
@@ -119,7 +119,7 @@
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
     },
     {
-        "_comment": "Family split of the DECAY stage 2 (S2FamilySplitMuDIF.fcl). One stage-2 file per job. Push only after the stage-2 dataset is complete.",
+        "_comment": "Family split of the DECAY stage 2 (S2FamilySplitMuDIF.fcl). 100 stage-2 files per job, as for the target (about 50 jobs). Push only after the stage-2 dataset is complete.",
         "desc": "CosmicSplitSignalMuDIF",
         "dsconf": "MDC2025bh",
         "fcl": "Production/JobConfig/cosmic/S2FamilySplitMuDIF.fcl",
@@ -127,7 +127,7 @@
             "outputs.PrimaryOutput.fileName": "dts.owner.{desc}.version.sequencer.art"
         },
         "input_data": {
-            "dts.mu2e.CosmicSplitS2MuDIF.MDC2025bh.art": 1
+            "dts.mu2e.CosmicSplitS2MuDIF.MDC2025bh.art": 100
         },
         "njobs": -1,
         "inloc": "tape",
@@ -135,5 +135,69 @@
             "*.art": "tape"
         },
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "Run 1A on-spill digitization (no pileup) of the three split CosmicSignal datasets, set up as the official unmixed MDC2025be_best_v2_0 entry in digi.json: OnSpill_run1a.fcl pins the Run 1A trigger, Sim_best v2_0 the Run 1A tracker. One family-split file (100 stage-2 files, about 56,000 events) per job. Push each only after its family split is complete.",
+        "dsconf": "MDC2025bh_best_v2_0",
+        "fcl": "Production/JobConfig/digitize/OnSpill_run1a.fcl",
+        "input_data": [
+            {
+                "dts.mu2e.CosmicSplitSignalTargetR500.MDC2025bh.art": 1
+            },
+            {
+                "dts.mu2e.CosmicSplitSignalOutsideR500.MDC2025bh.art": 1
+            },
+            {
+                "dts.mu2e.CosmicSplitSignalMuDIF.MDC2025bh.art": 1
+            }
+        ],
+        "fcl_overrides": {
+            "services.DbService.purpose": "Sim_best",
+            "services.DbService.version": "v2_0",
+            "outputs.Output.fileName": "dig.owner.{desc}OnSpill.version.sequencer.art"
+        },
+        "inloc": "tape",
+        "outloc": {
+            "*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "One generic draining reco cnf for the Run 1A on-spill digitization at MDC2025bh with Sim_best v2_0 (the entry above), modeled on the MDC2025be generic -OnSpill reco entry. It takes every dig dataset matching input_pattern, one dig file per job, so the outside and decay datasets join as their digitization lands. A local test on a target dig file of 1511 events (made from 2000 family-split events): 77 ms CPU per event, 343 MB out, VmHWM 1.15 GB. A full dig file (about 42,000 events) means about 0.9 h CPU per job and a 9.6 GB mcs file.",
+        "desc": "reco",
+        "dsconf": "MDC2025bh_best_v2_0",
+        "tarball_append": "-OnSpill",
+        "generic_tarball": true,
+        "input_pattern": "dig.mu2e.%OnSpill.MDC2025bh_best_v2_0.art",
+        "prestage": true,
+        "fcl": "Production/JobConfig/recoMC/OnSpill.fcl",
+        "fcl_overrides": {
+            "outputs.LoopHelixOutput.fileName": "mcs.owner.{desc}.version.sequencer.art",
+            "services.DbService.purpose": "Sim_best",
+            "services.DbService.version": "v2_0"
+        },
+        "inloc": "tape",
+        "outloc": {
+            "mcs.*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bh/setup.sh"
+    },
+    {
+        "_comment": "One generic draining ntuple cnf for the Run 1A on-spill reco at MDC2025bh (the entry above), modeled on the MDC2025be generic -OnSpill ntuple entry: from_mcs-primary.fcl on AnalysisMDC2025 v02_04_00, the newest. A local test on the bh reco output ran in 8 s and wrote evtwt with nwts 2, PBIWeight 1 and the FamilySplit weight (0.01 to 1, mean 0.034), so the family-split weights reach the ntuple.",
+        "desc": "evnt",
+        "dsconf": "MDC2025bh_best_v2_0",
+        "tarball_append": "-OnSpill",
+        "generic_tarball": true,
+        "input_pattern": "mcs.mu2e.%OnSpill.MDC2025bh_best_v2_0.art",
+        "prestage": true,
+        "fcl": "EventNtuple/fcl/from_mcs-primary.fcl",
+        "fcl_overrides": {
+            "services.TFileService.fileName": "nts.owner.{desc}.version.sequencer.root"
+        },
+        "inloc": "tape",
+        "outloc": {
+            "nts.*.root": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/AnalysisMDC2025/v02_04_00/setup.sh"
     }
 ]
