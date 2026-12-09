@@ -1013,5 +1013,45 @@
             "mcs.*.art": "tape"
         },
         "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bf/setup.sh"
+    },
+    {
+        "_comment": "One generic draining reco cnf for the Run 1A Mix1BB digitization at MDC2025bi with Sim_best v2_0 (mix.json, campaigns 477-515: 39 samples). Copy of the MDC2025be_best_v2_0 -Mix1BB entry on SimJob MDC2025bi. It takes every dig dataset matching input_pattern, one dig file per job: samDD.sh makes each SAM definition, a tick drains it. Output desc and sequencer follow the input. Reco defaults to Run 1A, so no scenario include.",
+        "desc": "reco",
+        "dsconf": "MDC2025bi_best_v2_0",
+        "tarball_append": "-Mix1BB",
+        "generic_tarball": true,
+        "input_pattern": "dig.mu2e.%Mix1BB.MDC2025bi_best_v2_0.art",
+        "prestage": true,
+        "fcl": "Production/JobConfig/recoMC/OnSpill.fcl",
+        "fcl_overrides": {
+            "outputs.LoopHelixOutput.fileName": "mcs.owner.{desc}.version.sequencer.art",
+            "services.DbService.purpose": "Sim_best",
+            "services.DbService.version": "v2_0"
+        },
+        "inloc": "tape",
+        "outloc": {
+            "mcs.*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh"
+    },
+    {
+        "_comment": "One generic draining reco cnf for the unmixed on-spill digitization at MDC2025bi with Sim_best v2_0 (digi.json, MDC2025bi_best_v2_0 entries). Copy of the MDC2025be_best_v2_0 -OnSpill entry on SimJob MDC2025bi. It takes every dig dataset matching input_pattern, one dig file per job: samDD.sh makes each SAM definition, a tick drains it. Output desc and sequencer follow the input. Reco defaults to Run 1A, so no scenario include.",
+        "desc": "reco",
+        "dsconf": "MDC2025bi_best_v2_0",
+        "tarball_append": "-OnSpill",
+        "generic_tarball": true,
+        "input_pattern": "dig.mu2e.%OnSpill.MDC2025bi_best_v2_0.art",
+        "prestage": true,
+        "fcl": "Production/JobConfig/recoMC/OnSpill.fcl",
+        "fcl_overrides": {
+            "outputs.LoopHelixOutput.fileName": "mcs.owner.{desc}.version.sequencer.art",
+            "services.DbService.purpose": "Sim_best",
+            "services.DbService.version": "v2_0"
+        },
+        "inloc": "tape",
+        "outloc": {
+            "mcs.*.art": "tape"
+        },
+        "simjob_setup": "/cvmfs/mu2e.opensciencegrid.org/Musings/SimJob/MDC2025bi/setup.sh"
     }
 ]
