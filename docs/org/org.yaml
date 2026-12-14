@@ -1,0 +1,70 @@
+# Mu2e analysis computing organization: the one place to edit.
+# build_org.py turns this file into org.html (rendered to org.png) and
+# org.md. Change names here, then rebuild; never edit the outputs.
+
+title: Mu2e Analysis Computing Organization
+as_of: 2026-12-14
+
+spokespersons: [Kiburg, Miscetti]
+analysis_coordinators: [Echenard, Oksuzian]
+operations_coordinators: [Rackness, Xia]
+
+# One column per group, left to right. reports_to lists the
+# coordinators the group answers to: analysis, operations, or both.
+groups:
+  - name: Infrastructure
+    lead: [Culbertson]
+    color: "#059669"
+    reports_to: [analysis]
+    subgroups:
+      - {name: Production, people: [Oksuzian]}
+      - {name: Code Management, people: [Culbertson]}
+      - {name: Data Handling, people: [Tran]}
+      - {name: Databases, people: [Culbertson]}
+      - {name: Offline DQM, people: [Tedeschi]}
+
+  - name: Simulation
+    lead: [DiFalco]
+    color: "#0891B2"
+    reports_to: [analysis]
+    subgroups:
+      - {name: Generators, people: [Hossain]}
+      - {name: Geant4 & Geometry, people: [Jenkinson]}
+      - {name: Other MC, people: [Mueller]}
+
+  - name: Reconstruction
+    lead: [Brown]
+    color: "#2563EB"
+    reports_to: [analysis]
+    subgroups:
+      - {name: Algorithms, people: [Brown]}
+      - {name: Validation, people: [Culbertson]}
+
+  - name: Tools
+    lead: [Middleton]
+    color: "#D97706"
+    reports_to: [analysis]
+    subgroups:
+      - {name: Analysis Tuple, people: [Ehrlich]}
+      - {name: Analysis Interfaces, people: [Harrison]}
+      - {name: Event Display, people: [Chithirasreemadam]}
+      - {name: Reference Analyses, people: [Middleton]}
+
+  - name: Calibration & Alignment
+    lead: [Bonventre]
+    color: "#DC2626"
+    reports_to: [analysis]
+    subgroups:
+      - {name: Calibration, people: [Group]}
+      - {name: Alignment, people: [Palo]}
+      - {name: Field Map, people: [Kampa]}
+
+  - name: Trigger
+    lead: [MacKenzie]
+    color: "#BE185D"
+    reports_to: [analysis, operations]
+    subgroups: []
+
+# Efforts that advise the analysis coordinators across all groups.
+cross_cutting:
+  - {name: ML/AI, people: [Corrodi, Kampa], color: "#374151"}
