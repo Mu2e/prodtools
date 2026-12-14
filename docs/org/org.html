@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mu2e Analysis Computing Organization</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; font-family: "Helvetica Neue", Arial, sans-serif; color: #0f172a; }
+  .page { width: 1920px; height: 1080px; padding: 36px 48px; display: flex; flex-direction: column; }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px; }
+  h1 { font-size: 34px; margin: 0; font-weight: 700; }
+  .asof { font-size: 18px; color: #64748b; }
+  .row { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); column-gap: 20px; }
+  .box { justify-self: center; text-align: center; padding: 14px 28px; border-radius: 10px; color: #fff; white-space: nowrap; }
+  .box b { display: block; font-size: 24px; }
+  .box span { display: block; font-size: 22px; margin-top: 4px; }
+  .box i { display: block; font-size: 14px; margin-top: 6px; opacity: .85; }
+  .spk { background: #1E40AF; }
+  .ac { background: #7C3AED; }
+  .oc { background: #BE185D; justify-self: stretch; padding: 14px 8px; }
+  .ac b, .oc b { font-size: 21px; }
+  .stub { height: 30px; position: relative; }
+  .stub::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 2px solid #94a3b8; }
+  .stub.bar::before { content: ""; position: absolute; top: 0; left: -10px; right: -10px; border-top: 2px solid #94a3b8; }
+  .stub.bar.first::before { left: 50%; }
+  .stub.bar.last::before { right: 50%; }
+  .leads { align-items: stretch; }
+  .cols { align-items: start; margin-top: 14px; }
+  .col { display: flex; flex-direction: column; gap: 14px; }
+  .lead { justify-self: stretch; background: var(--c); padding: 16px 10px; white-space: normal; display: flex; flex-direction: column; justify-content: center; }
+  .sub { border: 1px solid #e2e8f0; border-left: 8px solid var(--c); border-radius: 8px; padding: 14px 16px; background: #f8fafc; }
+  .sub b { display: block; font-size: 22px; }
+  .sub span { display: block; font-size: 21px; color: #334155; margin-top: 3px; }
+  .band { margin-top: auto; padding: 12px 20px; border-radius: 10px; background: var(--c); color: #fff; font-size: 22px; display: flex; gap: 14px; align-items: baseline; }
+  .band i { margin-left: auto; font-size: 16px; opacity: .8; }
+</style></head>
+<body><div class="page">
+<header><h1>Mu2e Analysis Computing Organization</h1><div class="asof">as of 2026-12-14</div></header>
+<div class="row" style="--n:6"><div class="box spk" style="grid-column:1/span 6"><b>Spokespersons</b><span>Kiburg, Miscetti</span></div></div><div class="row" style="--n:6"><div class="stub" style="grid-column:1/span 6"></div></div><div class="row" style="--n:6"><div class="stub bar first" style="grid-column:1/span 5"></div><div class="stub bar last" style="grid-column:6/span 1"></div></div><div class="row" style="--n:6"><div class="box ac" style="grid-column:1/span 5"><b>Analysis Coordinators</b><span>Echenard, Oksuzian</span></div><div class="box oc" style="grid-column:6/span 1"><b>Operations Coordinators</b><span>Rackness, Xia</span></div></div><div class="row" style="--n:6"><div class="stub" style="grid-column:1/span 5"></div><div class="stub" style="grid-column:6/span 1"></div></div><div class="row" style="--n:6"><div class="stub bar first" style="grid-column:1/span 1"></div><div class="stub bar" style="grid-column:2/span 1"></div><div class="stub bar" style="grid-column:3/span 1"></div><div class="stub bar" style="grid-column:4/span 1"></div><div class="stub bar last" style="grid-column:5/span 1"></div><div class="stub" style="grid-column:6/span 1"></div></div><div class="row leads" style="--n:6"><div class="box lead" style="--c:#059669"><b>Infrastructure</b><span>Culbertson</span></div><div class="box lead" style="--c:#0891B2"><b>Simulation</b><span>DiFalco</span></div><div class="box lead" style="--c:#2563EB"><b>Reconstruction</b><span>Brown</span></div><div class="box lead" style="--c:#D97706"><b>Tools</b><span>Middleton</span></div><div class="box lead" style="--c:#DC2626"><b>Calibration &amp; Alignment</b><span>Bonventre</span></div><div class="box lead" style="--c:#BE185D"><b>Trigger</b><span>MacKenzie</span><i>also reports to Analysis Coordinators</i></div></div><div class="row cols" style="--n:6"><div class="col"><div class="sub" style="--c:#059669"><b>Production</b><span>Oksuzian</span></div><div class="sub" style="--c:#059669"><b>Code Management</b><span>Culbertson</span></div><div class="sub" style="--c:#059669"><b>Data Handling</b><span>Tran</span></div><div class="sub" style="--c:#059669"><b>Databases</b><span>Culbertson</span></div><div class="sub" style="--c:#059669"><b>Offline DQM</b><span>Tedeschi</span></div></div><div class="col"><div class="sub" style="--c:#0891B2"><b>Generators</b><span>Hossain</span></div><div class="sub" style="--c:#0891B2"><b>Geant4 &amp; Geometry</b><span>Jenkinson</span></div><div class="sub" style="--c:#0891B2"><b>Other MC</b><span>Mueller</span></div></div><div class="col"><div class="sub" style="--c:#2563EB"><b>Algorithms</b><span>Brown</span></div><div class="sub" style="--c:#2563EB"><b>Validation</b><span>Culbertson</span></div></div><div class="col"><div class="sub" style="--c:#D97706"><b>Analysis Tuple</b><span>Ehrlich</span></div><div class="sub" style="--c:#D97706"><b>Analysis Interfaces</b><span>Harrison</span></div><div class="sub" style="--c:#D97706"><b>Event Display</b><span>Chithirasreemadam</span></div><div class="sub" style="--c:#D97706"><b>Reference Analyses</b><span>Middleton</span></div></div><div class="col"><div class="sub" style="--c:#DC2626"><b>Calibration</b><span>Group</span></div><div class="sub" style="--c:#DC2626"><b>Alignment</b><span>Palo</span></div><div class="sub" style="--c:#DC2626"><b>Field Map</b><span>Kampa</span></div></div><div class="col"></div></div>
+<div class="band" style="--c:#374151"><b>ML/AI</b> <span>Corrodi, Kampa</span><i>cross-cutting, advises the Analysis Coordinators</i></div>
+</div></body></html>
