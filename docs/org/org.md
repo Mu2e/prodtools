@@ -24,6 +24,6 @@ As of 2026-12-14.
 |  |  | Event Display | Chithirasreemadam |
 |  |  | Reference Analyses | Middleton |
 | Calibration & Alignment | Bonventre | Calibration | Group |
-|  |  | Alignment | Palo |
+|  |  | Alignment | TBD |
 |  |  | Field Map | Kampa |
 | Trigger | MacKenzie |  |  |
