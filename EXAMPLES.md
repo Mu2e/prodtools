@@ -410,12 +410,10 @@ names the default:
 ```
 
 For that site the submit command gets `--site NERSC-Perlmutter-CPU`,
-`--OS EL9` and `usage_model=OFFSITE`, drops `--singularity-image`,
+`--OS EL9` and `usage_model=OFFSITE`, drops `--singularity-image`, and
 defaults to `10GB` disk and a `23h` lifetime (the queue limit is under
-24 h), and passes `--no-timing` to `mu2e` (TimeTracker's temporary files
-fill the 10 GB otherwise). An entry's own `disk` or `expected_lifetime`
-still wins. Recipe source: https://mu2ewiki.fnal.gov/wiki/HPC (2025 and
-2026 notes).
+24 h). An entry's own `disk` or `expected_lifetime` still wins. Recipe
+source: https://mu2ewiki.fnal.gov/wiki/HPC (2025 and 2026 notes).
 
 - Refused for anyone but `mu2epro`: only the Production role matches
   there, so a `site` campaign cannot be tested under your own account.
@@ -429,6 +427,15 @@ still wins. Recipe source: https://mu2ewiki.fnal.gov/wiki/HPC (2025 and
 - A prodtools checkout older than this key accepts the entry, ignores
   `site` and submits to FermiGrid. Push a `site` entry only from a
   checkout that has `jobdesc.SITES`.
+
+Every grid job, on every site, runs `mu2e --no-timing`; there is no
+entry key for it. The Production configs turn on art's TimeTracker,
+which keeps a row per module per event in a temporary file on the
+worker's disk, and jobs with many events x modules sat for hours at
+shutdown on it (5M-event STM photon line jobs: ~4 h of physics, ~10 h of
+waiting). Grid logs therefore have no per-module timing table;
+`TimeReport` and `MemReport`, which `logparser` reads, are still there.
+For the table, run the job locally: `runlocal` does not add the flag.
 
 The memory default sits above mu2egrid's `2000MB` deliberately: Mu2e
 primaries measure just over that line (VmHWM 2266 MB for
