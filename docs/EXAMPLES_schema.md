@@ -529,15 +529,23 @@ reading the code:
   forfeits the `4000MB` recovery floor, which applies only when the key
   is absent — so prefer leaving it unset unless the entry genuinely
   needs more than the default.
+- Every grid job, on every site, runs `mu2e --no-timing`
+  (`jobsub_argv.GRID_MU2E_OPTIONS`); there is no entry key for it. The
+  Production configs turn on art's TimeTracker, which keeps a row per
+  module per event in a temporary file on the worker's disk, and jobs
+  with many events x modules sat for hours at shutdown on it (5M-event
+  STM photon line jobs: ~4 h of physics, ~10 h of waiting). Grid logs
+  therefore have no per-module timing table; `TimeReport` and
+  `MemReport`, which `logparser` reads, are still there. For the table,
+  run the job locally: `runlocal` does not add the flag.
 - Optional per-entry `"site"` key sends a campaign's jobs to a named
   grid site instead of FermiGrid. The table is `jobdesc.SITES`; today it
   holds `NERSC-Perlmutter-CPU` (Perlmutter through HEPCloud), and
   `fermigrid` names the default. Show a config entry with
   `"site": "NERSC-Perlmutter-CPU"`. For that site the submit command
   gets `--site`, `--OS=EL9` and `usage_model=OFFSITE`, drops
-  `--singularity-image`, defaults to `10GB` disk and a `23h` lifetime
-  (the queue limit is under 24 h), and passes `--no-timing` to `mu2e`
-  (TimeTracker's temporary files fill the 10 GB otherwise). It is
+  `--singularity-image`, and defaults to `10GB` disk and a `23h`
+  lifetime (the queue limit is under 24 h). It is
   refused for anyone but `mu2epro` (only the Production role matches
   there), for a `code` tarball entry (no RCDS at NERSC) and for
   `runner: g4bl`. A recovery of a site row keeps the site's lifetime

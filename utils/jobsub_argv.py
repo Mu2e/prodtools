@@ -35,6 +35,15 @@ DEFAULT_GROUP = "mu2e"
 DEFAULT_SINGULARITY = "/cvmfs/singularity.opensciencegrid.org/fermilab/fnal-wn-el9:latest"
 DEFAULT_MU2E_SETUP = "/cvmfs/mu2e.opensciencegrid.org/setupmu2e-art.sh"
 
+# Added to the mu2e command line of every grid job. The Production configs
+# turn on art's TimeTracker, which keeps a row per module per event in a
+# temporary file on the worker's disk: 137 MB per 100k events of
+# STM1809ToVD, so ~7 GB at 5M. Those jobs finished their physics in ~4 h and
+# then sat ~10 h (up to 42 h) at shutdown, and the file does not fit NERSC's
+# 10 GB scratch at all. The `TimeReport CPU/Real` line log_metrics reads does
+# not come from TimeTracker and is still printed.
+GRID_MU2E_OPTIONS = '--no-timing'
+
 
 def role_for_user(user):
     """mu2epro implies Production role; everyone else inherits jobsub default."""
@@ -252,11 +261,12 @@ def build_jobsub_argv(
     The entry's `site` key (jobdesc.site_of) names a grid site other than
     FermiGrid. Its recipe in jobdesc.SITES then replaces the usage model,
     adds `--site` and `--OS` and drops `--singularity-image` (unless the
-    recipe `keeps_container`, as `osg` does), supplies the
-    disk and lifetime an entry does not name, and hands the site's mu2e
-    options to the worker as an argument of the executable. Read from the
-    ENTRY, so every slice and every recovery of a campaign goes where its
-    snapshot says.
+    recipe `keeps_container`, as `osg` does), and supplies the disk and
+    lifetime an entry does not name. Read from the ENTRY, so every slice
+    and every recovery of a campaign goes where its snapshot says.
+
+    GRID_MU2E_OPTIONS goes to the worker on every site, as an argument of
+    the executable.
     """
     site = site_of(entry)
     site_cfg = SITES[site] if site else {}
@@ -343,6 +353,5 @@ def build_jobsub_argv(
     # Everything after the executable is its own argument list: runjob.sh
     # execs runmu2e.py "$@". One `--opt=value` token, because the value
     # itself starts with `--`.
-    if site_cfg.get('mu2e_options'):
-        argv.append(f"--mu2e-options={site_cfg['mu2e_options']}")
+    argv.append(f"--mu2e-options={GRID_MU2E_OPTIONS}")
     return argv
