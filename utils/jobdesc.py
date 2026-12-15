@@ -127,21 +127,18 @@ RESOURCE_KEYS = ('memory', 'disk', 'expected_lifetime')
 # named default) is FermiGrid. A named site replaces the FermiGrid submit
 # recipe with its own; jobsub_argv.build_jobsub_argv is the one reader.
 # `disk` and `expected_lifetime` are the site's defaults, used where the
-# entry names none; `mu2e_options` is appended to the mu2e command line;
-# `role` is the only jobsub role the site matches.
+# entry names none; `role` is the only jobsub role the site matches.
 DEFAULT_SITE = 'fermigrid'
 SITES = {
     # HEPCloud at NERSC, recipe from https://mu2ewiki.fnal.gov/wiki/HPC
-    # (2025 notes): Production role only, no singularity flag, OS=EL9,
-    # the queue limit is under 24h, and --no-timing is required because
-    # TimeTracker's temporary files fill the 10GB of scratch.
+    # (2025 notes): Production role only, no singularity flag, OS=EL9, and
+    # a queue limit under 24h.
     'NERSC-Perlmutter-CPU': {
         'role': 'Production',
         'usage_model': 'OFFSITE',
         'os': 'EL9',
         'disk': '10GB',
         'expected_lifetime': '23h',
-        'mu2e_options': '--no-timing',
     },
     # FermiGrid AND the Open Science Grid: OFFSITE added to FermiGrid's
     # two usage models, so a job takes whichever slot frees first. The

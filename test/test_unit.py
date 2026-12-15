@@ -6577,11 +6577,12 @@ class TestJobsubArgvCodeTarball(unittest.TestCase):
         envs = [argv[j + 1] for j, a in enumerate(argv) if a == '-e']
         self.assertIn('MU2EGRID_PRODTOOLS_DIR=/cvmfs/fake/prodtools/v0.0.0', envs)
         self.assertFalse([e for e in envs if e.startswith('MU2EGRID_PRODTOOLS_TAR')])
-        self.assertEqual(argv[-1], 'file:///cvmfs/fake/prodtools/v0.0.0/bin/runjob.sh')
+        self.assertEqual(argv[-2], 'file:///cvmfs/fake/prodtools/v0.0.0/bin/runjob.sh')
 
-    def test_executable_stays_last(self):
+    def test_only_worker_arguments_follow_the_executable(self):
         argv = self._argv(code_tarball='/exp/build/Code.tar.bz2')
-        self.assertTrue(argv[-1].startswith('file://'))
+        self.assertTrue(argv[-2].startswith('file://'))
+        self.assertTrue(argv[-1].startswith('--mu2e-options='))
 
 
 class TestSubmitPassesCodeTarball(unittest.TestCase):
@@ -19985,7 +19986,7 @@ class TestDevProdtoolsTarball(unittest.TestCase):
         shipped = [argv[i + 1] for i, a in enumerate(argv) if a == '-f']
         self.assertEqual(len(shipped), 3)
         self.assertIn('dropbox:///exp/data/prodtools-tarballs/prodtools-abc123def456.tar', shipped)
-        self.assertEqual(argv[-1], 'file:///exp/checkout/prodtools/bin/runjob.sh')
+        self.assertEqual(argv[-2], 'file:///exp/checkout/prodtools/bin/runjob.sh')
 
     def test_submit_passes_the_verified_tar(self):
         from utils.submit import submit_entry, SubmitOptions
@@ -23068,8 +23069,7 @@ class TestSiteEntry(unittest.TestCase):
     """An entry's `site` key swaps the FermiGrid submit recipe for the
     named site's. NERSC-Perlmutter-CPU (HEPCloud) is the recipe from
     https://mu2ewiki.fnal.gov/wiki/HPC: usage_model=OFFSITE, --site,
-    --OS=EL9, no singularity flag, 10GB disk, under 24h, and --no-timing
-    on the mu2e command line (TimeTracker fills the 10GB otherwise)."""
+    --OS=EL9, no singularity flag, 10GB disk, under 24h."""
 
     NERSC = 'NERSC-Perlmutter-CPU'
 
@@ -23099,8 +23099,6 @@ class TestSiteEntry(unittest.TestCase):
         self.assertNotIn('--OS', argv)
         self.assertEqual(self._value(argv, '--disk'), '30GB')
         self.assertEqual(self._value(argv, '--expected-lifetime'), '24h')
-        self.assertEqual(
-            argv[-1], 'file:///cvmfs/fake/prodtools/v0.0.0/bin/runjob.sh')
 
     def test_fermigrid_by_name_is_the_same_as_no_site(self):
         # The named default exists so `submissions set-entry <id> site
@@ -23120,14 +23118,19 @@ class TestSiteEntry(unittest.TestCase):
         self.assertEqual(self._value(argv, '--memory'), '2500MB')
         self.assertEqual(self._value(argv, '--role'), 'Production')
 
-    def test_nersc_site_passes_no_timing_to_the_worker(self):
+    def test_every_site_passes_no_timing_to_the_worker(self):
+        # art's TimeTracker keeps a row per module per event in a temporary
+        # file on the worker's disk (~7 GB at 5M events) and jobs waited
+        # hours on it at shutdown, so no grid job runs with it.
         # jobsub hands everything after the executable to it; runjob.sh
         # execs runmu2e.py "$@". One token with `=`: the value starts
         # with `--`, which argparse would read as an option otherwise.
-        argv = self._argv({'site': self.NERSC})
-        self.assertEqual(
-            argv[-2], 'file:///cvmfs/fake/prodtools/v0.0.0/bin/runjob.sh')
-        self.assertEqual(argv[-1], '--mu2e-options=--no-timing')
+        for site in (None, 'fermigrid', 'osg', self.NERSC):
+            with self.subTest(site=site):
+                argv = self._argv({'site': site} if site else None)
+                self.assertEqual(argv[-2:], [
+                    'file:///cvmfs/fake/prodtools/v0.0.0/bin/runjob.sh',
+                    '--mu2e-options=--no-timing'])
 
     def test_osg_widens_the_usage_model_and_keeps_the_container(self):
         # osg adds OFFSITE to FermiGrid's usage models. It keeps the
@@ -23142,8 +23145,6 @@ class TestSiteEntry(unittest.TestCase):
         self.assertEqual(self._value(argv, '--disk'), '10GB')
         self.assertEqual(self._value(argv, '--expected-lifetime'), '8h')
         self.assertEqual(self._value(argv, '--memory'), '2500MB')
-        self.assertEqual(
-            argv[-1], 'file:///cvmfs/fake/prodtools/v0.0.0/bin/runjob.sh')
 
     def test_osg_is_a_valid_site_value(self):
         from utils.jobdesc import validate_entry_value
