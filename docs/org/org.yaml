@@ -56,7 +56,7 @@ groups:
     reports_to: [analysis]
     subgroups:
       - {name: Calibration, people: [Group]}
-      - {name: Alignment, people: [Palo]}
+      - {name: Alignment, people: [TBD]}
       - {name: Field Map, people: [Kampa]}
 
   - name: Trigger
