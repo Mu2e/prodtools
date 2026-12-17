@@ -123,6 +123,16 @@ def _job_type_for_config(job):
     return 'mixing' if ('pbeam' in job) else 'standard'
 
 
+# Config keys whose value IS a list. Every other list is an axis.
+LIST_VALUE_KEYS = ('exclude_desc',)
+
+
+def axis_fields(config):
+    """The list-valued keys `expand_configs` takes the product over."""
+    return {k: v for k, v in config.items()
+            if isinstance(v, list) and k not in LIST_VALUE_KEYS}
+
+
 def expand_configs(configs):
     """Expand a list of config dicts into individual job configurations.
 
@@ -139,8 +149,9 @@ def expand_configs(configs):
         if not isinstance(config, dict):
             raise ValueError(f"Configuration at index {i} is not a dictionary: {type(config)} - {config}")
 
-        list_fields = {k: v for k, v in config.items() if isinstance(v, list)}
-        non_list_fields = {k: v for k, v in config.items() if not isinstance(v, list)}
+        list_fields = axis_fields(config)
+        non_list_fields = {k: v for k, v in config.items()
+                           if k not in list_fields}
 
         for key, value in list_fields.items():
             if len(value) == 0:
