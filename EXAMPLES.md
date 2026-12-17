@@ -444,10 +444,10 @@ memory key were being OOM-held. Prefer leaving the key unset — naming it
 forfeits the `4000MB` recovery floor, which applies only when the key is
 absent.
 
-The draining keys `input_pattern` and `prestage` also pass straight
-through to the submission entry, so a draining campaign is enqueued
-directly from its config — same `--enqueue` path as an indexed
-campaign, no hand-edit:
+The draining keys `input_pattern`, `prestage`, `exclude_desc` and
+`min_age_minutes` also pass straight through to the submission entry,
+so a draining campaign is enqueued directly from its config — same
+`--enqueue` path as an indexed campaign, no hand-edit:
 
 ```json
 {
@@ -477,10 +477,12 @@ of a fixed index range. `input_pattern` requires `generic_tarball: true`
 — an entry cannot claim both an input pattern and a fixed index window.
 `enqueue_entry` (the code behind `--enqueue`) detects the draining shape
 from `input_pattern` and registers a file-keyed campaign instead of an
-index-keyed one. Optional draining keys: `exclude_desc` (exact desc
-matches to skip), `min_age_minutes` (default 60 — a SAM `create_date`
-age gate before a file is eligible), `prestage` (default false, opt-in
-tape recall for tape-only candidates).
+index-keyed one. Optional draining keys: `exclude_desc` (a list of exact
+desc matches to skip, e.g. `["NoPrimaryMix1BB-KL"]`; unlike every other
+list in a config it is one value, not an axis to expand),
+`min_age_minutes` (default 60 — a SAM `create_date` age gate before a
+file is eligible), `prestage` (default false, opt-in tape recall for
+tape-only candidates).
 
 A draining entry's `outloc` globs must be tier-specific (`nts.*.root`,
 `mcs.*.art` — never `*.art`): a glob that also matches the input pattern

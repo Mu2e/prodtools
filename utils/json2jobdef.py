@@ -25,7 +25,7 @@ from utils.mixing_utils import *
 from utils.config_utils import cnf_name, get_tarball_desc, prepare_fields_for_job, normalize_input_data
 from utils.jobdesc import (
     OUTSTAGE_LOCATION, njobs_of,
-    ENTRY_VALUE_KEYS, RESOURCE_KEYS, firstjob_of, is_dir_inloc,
+    DRAINING_KEYS, ENTRY_VALUE_KEYS, RESOURCE_KEYS, firstjob_of, is_dir_inloc,
     validate_entry_value,
     validate_site_entry,
     validate_outloc,
@@ -781,12 +781,10 @@ def build_jobdesc(config):
     if 'site' in config:
         jobdef_entry['site'] = config['site']
 
-    # Draining config passes through too: submit reads `input_pattern`
-    # (jobdesc.is_draining, the kind discriminator) and `prestage`
-    # (submit._validate_draining_entry / submissions.drain_tick's
-    # tape-residency gate) off the ENTRY, not the JSON config, so a value
-    # left only in the JSON would silently do nothing.
-    for key in ('input_pattern', 'prestage'):
+    # Draining config passes through too: submit and the tick read these
+    # off the ENTRY, not the JSON config, so a value left only in the JSON
+    # would silently do nothing.
+    for key in DRAINING_KEYS:
         if key in config:
             jobdef_entry[key] = config[key]
 
@@ -1594,7 +1592,7 @@ def is_already_expanded(configs):
     for i, config in enumerate(configs):
         if not isinstance(config, dict):
             raise ValueError(f"Entry {i} is not a dictionary: {type(config)}")
-        if any(isinstance(v, list) for v in config.values()):
+        if axis_fields(config):
             return False
 
     return True

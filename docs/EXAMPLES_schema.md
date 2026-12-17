@@ -608,7 +608,8 @@ reading the code:
   --enqueue --slice-size N` path as an indexed campaign —
   `enqueue_entry` detects the draining shape from `input_pattern` and
   registers a file-keyed campaign instead of an index-keyed one.
-  Optional entry keys: `exclude_desc` (exact desc matches to skip),
+  Optional entry keys: `exclude_desc` (a list of exact desc matches to
+  skip; the one config list that is a value, not an axis to expand),
   `min_age_minutes` (default 60, SAM `create_date` age gate before
   a file is eligible), `prestage` (default false, opt-in tape recall
   for tape-only candidates).

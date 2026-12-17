@@ -93,6 +93,13 @@ def firstjob_of(entry: dict) -> int:
     return firstjob
 
 
+# Every key that configures draining. The tick and the enqueue validator
+# read them off the ENTRY, so json2jobdef copies exactly this set from the
+# JSON config; one left out would be ignored without a word.
+DRAINING_KEYS = ('input_pattern', 'prestage', 'exclude_desc',
+                 'min_age_minutes')
+
+
 def is_draining(entry: dict) -> bool:
     """True for a draining (input_pattern) entry/campaign/row snapshot.
 

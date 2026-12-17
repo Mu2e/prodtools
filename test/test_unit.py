@@ -6467,6 +6467,45 @@ class TestEntryResources(unittest.TestCase):
         self.assertIs(entry['prestage'], True)
         self.assertNotIn('njobs', entry)          # generic => no index space
 
+    def test_build_jobdesc_passes_every_optional_draining_key(self):
+        """exclude_desc and min_age_minutes are read off the ENTRY
+        (submissions.draining_state, _gate_batch). Dropping exclude_desc
+        here let a standard-geometry reco campaign drain 45 files that
+        belonged to another campaign and overwrite its outputs
+        (campaigns 587/594, 2026-12-16)."""
+        entry = self._entry(self._drain_config(
+            exclude_desc=['AOnSpill', 'BOnSpill'], min_age_minutes=0))
+        self.assertEqual(entry['exclude_desc'], ['AOnSpill', 'BOnSpill'])
+        self.assertEqual(entry['min_age_minutes'], 0)
+
+    def _load(self, *configs):
+        from utils.json2jobdef import load_json
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'reco.json'
+            path.write_text(json.dumps(list(configs)))
+            return load_json(path)
+
+    def test_exclude_desc_survives_from_json_file_to_valid_entry(self):
+        """exclude_desc IS a list; every other list in a config is an axis
+        to expand. Expanding it made one campaign per excluded desc, and
+        turned a one-item list into a bare string that enqueue refuses."""
+        from utils.submit import _validate_draining_entry
+        for excluded in (['AOnSpill'], ['AOnSpill', 'BOnSpill']):
+            with self.subTest(excluded=excluded):
+                configs = self._load(self._drain_config(
+                    exclude_desc=excluded))
+                self.assertEqual(len(configs), 1)
+                entry = self._entry(configs[0])
+                self.assertEqual(entry['exclude_desc'], excluded)
+                self.assertIsNone(_validate_draining_entry(entry))
+
+    def test_other_lists_still_expand_beside_exclude_desc(self):
+        configs = self._load(self._drain_config(
+            dsconf=['ConfA', 'ConfB'], exclude_desc=['AOnSpill', 'BOnSpill']))
+        self.assertEqual([c['dsconf'] for c in configs], ['ConfA', 'ConfB'])
+        for config in configs:
+            self.assertEqual(config['exclude_desc'], ['AOnSpill', 'BOnSpill'])
+
     def test_draining_outputs_glob_comes_from_outloc(self):
         """The tier-specific glob is config, not a hand edit: '*.art' outputs
         on a draining entry let the worker declare its own fetched INPUT for
