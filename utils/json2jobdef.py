@@ -788,6 +788,17 @@ def build_jobdesc(config):
         if key in config:
             jobdef_entry[key] = config[key]
 
+    # copy_input (copy each input to the job before art starts, instead
+    # of streaming it) is read by the worker off the ENTRY
+    # (runmu2e.process_jobdef); left only in the JSON config it reached
+    # no job. The worker fails a non-bool, so refuse one here, before the
+    # cnf is pushed.
+    if 'copy_input' in config:
+        if not isinstance(config['copy_input'], bool):
+            raise ValueError(f"copy_input must be true or false, got "
+                             f"{config['copy_input']!r}")
+        jobdef_entry['copy_input'] = config['copy_input']
+
     # Code tarball path travels on the entry, not the cnf: submit reads it
     # via jobdesc.code_of for jobsub's --tar_file_name, and the snapshot is
     # what later slices reuse.
