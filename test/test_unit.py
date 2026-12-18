@@ -6442,6 +6442,32 @@ class TestEntryResources(unittest.TestCase):
         self.assertEqual(entry['memory'], '4000MB')
         self.assertNotIn('disk', entry)           # absent key stays absent
 
+    def _copy_config(self, **over):
+        cfg = {'desc': 'TestDesc', 'dsconf': 'TestConf', 'owner': 'mu2e',
+               'inloc': 'disk', 'njobs': 5,
+               'outloc': {'sim.mu2e.TestDesc.TestConf.art': 'tape'}}
+        cfg.update(over)
+        return cfg
+
+    def test_build_jobdesc_passes_copy_input(self):
+        """The worker reads copy_input off the job ENTRY
+        (runmu2e.process_jobdef); a value left only in the JSON config
+        never reached a job, so every job streamed its inputs."""
+        entry = self._entry(self._copy_config(copy_input=True))
+        self.assertIs(entry['copy_input'], True)
+        entry = self._entry(self._copy_config(copy_input=False))
+        self.assertIs(entry['copy_input'], False)
+
+    def test_build_jobdesc_omits_absent_copy_input(self):
+        entry = self._entry(self._copy_config())
+        self.assertNotIn('copy_input', entry)
+
+    def test_build_jobdesc_rejects_non_bool_copy_input(self):
+        """The worker fails a non-bool copy_input; refuse it at build,
+        before anything is pushed, not on every grid job."""
+        with self.assertRaises(ValueError):
+            self._entry(self._copy_config(copy_input='true'))
+
     def _drain_config(self, **over):
         cfg = {'desc': 'evnt', 'dsconf': 'TestConf', 'owner': 'mu2e',
                'inloc': 'tape', 'generic_tarball': True,
