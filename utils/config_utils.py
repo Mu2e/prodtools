@@ -21,10 +21,13 @@ class InputSpec(NamedTuple):
     # Files skipped at the start of the sorted list (non-random only), so
     # two entries can read disjoint ranges of one dataset.
     offset: int = 0
+    # fnmatch glob on the file name: only matching files of the dataset
+    # are listed, before offset/max_nfiles/random apply.
+    match: Optional[str] = None
 
 
 _INPUT_SPEC_KEYS = {'count', 'merge_factor', 'random', 'max_nfiles',
-                    'split_lines', 'chunk_lines', 'offset'}
+                    'split_lines', 'chunk_lines', 'offset', 'match'}
 
 
 def normalize_input_data(input_data) -> List[InputSpec]:
@@ -34,13 +37,14 @@ def normalize_input_data(input_data) -> List[InputSpec]:
         {source: N}                                  merge factor N per job
         {source: {"count"|"merge_factor": N,
                   "random": bool, "max_nfiles": M,
-                  "offset": K}}                      SAM selection spec
+                  "offset": K, "match": "<glob>"}}   SAM selection spec
         {source: {"split_lines": N}}                 pre-split local text file
         {source: {"chunk_lines": N}}                 chunk-on-grid (tbs.chunk_mode)
 
     Fails loud on non-dict input_data, unknown spec keys, non-positive
-    max_nfiles, and an offset that is not a non-negative int or comes with
-    random (offset selects from the sorted list). Entry order is preserved (consumers key off the first)."""
+    max_nfiles, an offset that is not a non-negative int or comes with
+    random (offset selects from the sorted list), and a match that is not a
+    non-empty string. Entry order is preserved (consumers key off the first)."""
     if not isinstance(input_data, dict):
         raise ValueError(f"input_data must be a dict, got {type(input_data)}")
     specs = []
@@ -64,6 +68,16 @@ def normalize_input_data(input_data) -> List[InputSpec]:
                 raise ValueError(
                     f"input_data spec for {source}: offset applies only to SAM dataset "
                     "selection, not to split_lines or chunk_lines")
+            match = value.get('match')
+            if 'match' in value and (not isinstance(match, str) or not match):
+                raise ValueError(
+                    f"input_data spec for {source}: match must be a non-empty string "
+                    f"(a file-name glob), got {match!r}")
+            if match is not None and (value.get('split_lines') is not None
+                                      or value.get('chunk_lines') is not None):
+                raise ValueError(
+                    f"input_data spec for {source}: match applies only to SAM dataset "
+                    "selection, not to split_lines or chunk_lines")
             if offset and value.get('random'):
                 raise ValueError(
                     f"input_data spec for {source}: offset cannot be combined with random: true "
@@ -75,7 +89,8 @@ def normalize_input_data(input_data) -> List[InputSpec]:
                                    max_nfiles,
                                    value.get('split_lines'),
                                    value.get('chunk_lines'),
-                                   offset))
+                                   offset,
+                                   match))
         else:
             specs.append(InputSpec(source, int(value), False, None, None, None))
     return specs

@@ -172,7 +172,11 @@ When regenerating, read in this order:
    `"offset": K` (non-random only: `sorted(files)[K:K+M]`, so two entries
    read disjoint ranges of one dataset; an offset leaving no file, or
    fewer than M, errors; SAM datasets only, refused with `split_lines`,
-   `chunk_lines` and a `dir:` inloc).
+   `chunk_lines` and a `dir:` inloc), and the optional `"match": "<glob>"`
+   (an fnmatch glob on the file name, applied to the listed files before
+   offset, max_nfiles or random, so one step reads one point's files out
+   of a shared dataset; a match selecting no file errors, naming the
+   glob; SAM datasets only, refused with the same three shapes).
 5. **FCL Generation (`jobfcl`, `fcldump`)** — from jobdef tarball, from
    dataset name, from target output filename. Include `--local-jobdef`.
    Cover the generic ({desc}-templated) cnf case: it defers desc and
@@ -422,6 +426,17 @@ reading the code:
   `json2jobdef --once --local` (runlocal started detached, the same
   receipt; `--parallel N` jobs at once, default 4, at most 16);
   `run_status` on the read-only MCP server reports on either.
+  `json2jobdef --once --to-tape` (MCP `submit_once(to_tape=true)`) is the
+  declared variant: every outloc must be `tape` instead (disk is refused,
+  a user token has no `/mu2e/persistent/datasets` scope). After the
+  input check the cnf is pushed to SAM, and the worker declares the
+  outputs on tape with the cnf as parent and the logs on scratch. Still
+  no ledger and no recovery; a cnf name SAM already has is refused, so a
+  failed run is rerun under a new desc or dsconf. `--to-tape` requires
+  `--once`, excludes `--local` and refuses an entry with `firstjob`
+  (run_status reports a --once run from cnf index 0). `run_status` reports such a run's
+  outputs at their tape paths and, under `logs`, each job's log, found in
+  SAM (pushOutput stamps every log name with its run time).
   `--local --site eaf` (MCP `run_local(site="eaf")`) runs that runlocal
   on the user's Fermilab EAF CPU server instead (8 cores guaranteed,
   64 GiB), started through the hub API with the token in

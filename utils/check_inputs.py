@@ -338,8 +338,15 @@ def _default_locality(mdh_loc, filenames):
 
 def check_tape(dataset, files, locality, dataset_location):
     """Verify tape/persistent inputs are readable without a tape recall.
-    NEARLINE (evicted) → block with a /prestage hint. Returns Problems."""
-    loc = dataset_location(dataset)
+    NEARLINE (evicted) → block with a /prestage hint. Returns Problems.
+
+    The storage location comes from the cnf's own first input file, not
+    from the dataset's SAM definition: a dataset with files and no
+    definition (a user's dts.<user>.* output) would otherwise read 'N/A'
+    and fail every input."""
+    if not files:
+        return []
+    loc = dataset_location(dataset, first_file=files[0])
     mdh_loc = _LOC_TO_MDH.get(loc)
     if mdh_loc is None:
         return [Problem(dataset, f, 'query_error',

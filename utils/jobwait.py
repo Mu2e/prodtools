@@ -33,7 +33,7 @@ from pathlib import Path
 # Allow running this file directly: make package root importable
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from utils.job_common import OUTPUT_TIERS
+from utils.job_common import OUTPUT_TIERS, Mu2eName
 from utils.jobquery import Mu2eJobPars
 from utils.queue_state import (cluster_queue_state, confirmed_queue_state,
                                live_clusters, schedd_of)
@@ -199,15 +199,20 @@ def summary(args, codes, job_pars):
     both non-zero kinds count as failed.
 
     Output paths are `<outstage>/<cluster>/<proc>/<name>` when
-    `--outstage` names the root (exit 0 is the receipt they exist), bare
-    cnf filenames otherwise.
+    `--outstage` names the root (exit 0 is the receipt they exist), tape
+    paths when `args.to_tape` is set (a `--once --to-tape` run declares
+    every output on tape), bare cnf filenames otherwise.
     """
+    from utils.file_resolver import file_path_at
     cluster_num, _ = split_jobid(args.cluster)
+    to_tape = getattr(args, 'to_tape', False)
     jobs = []
     for proc in range(args.njobs):
         index = args.first + proc
         names = job_output_names(job_pars, index)
-        if args.outstage:
+        if to_tape:
+            names = [file_path_at(n, 'tape') for n in names]
+        elif args.outstage:
             names = [f"{args.outstage.rstrip('/')}/{cluster_num}/{proc}/{n}"
                      for n in names]
         jobs.append({'index': index,
@@ -223,6 +228,37 @@ def summary(args, codes, job_pars):
                    if j['rc'] is not None and j['rc'] != 0],
         'unknown': [j['index'] for j in jobs if j['rc'] is None],
     }
+
+
+def log_dataset(cnf):
+    """The log dataset a cnf's jobs declare their logs in:
+    cnf.<owner>.<desc>.<dsconf>.<N>.tar -> log.<owner>.<desc>.<dsconf>.log."""
+    n = Mu2eName.parse(os.path.basename(str(cnf)))
+    return f"log.{n.owner}.{n.description}.{n.dsconf}.log"
+
+
+def log_paths(log_names, cnf, indices):
+    """{index: scratch path} of each index's newest log among
+    `log_names` (the log dataset's file names). The worker names a log
+    after its fcl, log.<owner>.<desc>.<dsconf>.<index>.log, and pushOutput
+    appends "-<unix run time>" to the sequencer, so the name is found, not
+    computed; a rerun's later run time wins. Indices with no log (a job
+    whose push failed declares none) are absent."""
+    from utils.file_resolver import file_path_at
+    prefix = log_dataset(cnf)[:-len('log')]
+    wanted = set(indices)
+    best = {}
+    for name in log_names:
+        if not (name.startswith(prefix) and name.endswith('.log')):
+            continue
+        index, _, run_time = name[len(prefix):-len('.log')].partition('-')
+        if not index.isdigit() or (run_time and not run_time.isdigit()):
+            continue
+        index, run_time = int(index), int(run_time or -1)
+        if index in wanted and (index not in best or run_time > best[index][0]):
+            best[index] = (run_time, name)
+    return {i: file_path_at(name, 'scratch')
+            for i, (_, name) in sorted(best.items())}
 
 
 def write_summary(path, data, log=print):

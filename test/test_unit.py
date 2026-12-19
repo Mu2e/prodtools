@@ -2035,6 +2035,83 @@ class TestInputDataOffset(unittest.TestCase):
                 normalize_input_data({'ds': {'count': 1, 'offset': bad}})
 
 
+class TestInputMatchFilter(unittest.TestCase):
+    """input_data `match`: an fnmatch glob on the file name, applied to
+    the listed files before sorting, slicing or sampling, so one step can
+    read one point's files out of a dataset several points share."""
+
+    R03 = 'dts.u.X.y.001430_00000000_R03.art'
+    XR03 = 'dts.u.X.y.001430_00000000xR03.art'
+    R13 = 'dts.u.X.y.001430_00000000_R13.art'
+
+    def spec(self, input_data):
+        from utils.config_utils import normalize_input_data
+        return normalize_input_data(input_data)[0]
+
+    def ordered(self, input_data, files):
+        from utils.json2jobdef import _ordered_files
+        with patch('utils.json2jobdef.list_files', return_value=list(files)):
+            return _ordered_files(self.spec(input_data), 'q')
+
+    def randomly(self, input_data, files, njobs=1):
+        from utils.json2jobdef import _random_files
+        config = {'owner': 'u', 'desc': 'D', 'dsconf': 'C', 'njobs': njobs}
+        with patch('utils.json2jobdef.list_files', return_value=list(files)):
+            return _random_files(config, self.spec(input_data), 'q')
+
+    def test_match_keeps_only_matching_files(self):
+        got = self.ordered({'ds': {'count': 1, 'match': '*_R03.art'}},
+                           [self.R03, self.XR03, self.R13])
+        self.assertEqual(got, [self.R03])
+
+    def test_match_applies_before_offset_and_max_nfiles(self):
+        files = ['dts.u.X.y.4_R03.art', 'dts.u.X.y.1_R13.art',
+                 'dts.u.X.y.2_R03.art', 'dts.u.X.y.3_R13.art']
+        got = self.ordered({'ds': {'count': 1, 'match': '*_R03.art',
+                                   'max_nfiles': 1}}, files)
+        self.assertEqual(got, ['dts.u.X.y.2_R03.art'])
+
+    def test_match_applies_to_random_selection(self):
+        files = [f'dts.u.X.y.{i:03d}_R{"03" if i % 3 == 0 else "13"}.art'
+                 for i in range(30)]
+        got = self.randomly({'ds': {'count': 2, 'random': True,
+                                    'match': '*_R03.art'}}, files, njobs=4)
+        self.assertEqual(len(got), 8)
+        self.assertTrue(all(f.endswith('_R03.art') for f in got), got)
+
+    def test_match_selecting_nothing_fails_like_empty_dataset(self):
+        # A typo in the point label must fail loudly before any build,
+        # never produce a cnf with zero jobs.
+        for run in (self.ordered, self.randomly):
+            with self.subTest(run=run.__name__):
+                with self.assertRaisesRegex(
+                        ValueError, r"match '\*_R99\.art' selects none of the 3 files"):
+                    run({'ds': {'count': 1, 'match': '*_R99.art'}},
+                        [self.R03, self.XR03, self.R13])
+
+    def test_match_must_be_nonempty_string(self):
+        for bad in ('', 3, None, ['*_R03.art']):
+            with self.subTest(match=bad):
+                with self.assertRaisesRegex(ValueError, 'match must be a non-empty string'):
+                    self.spec({'ds': {'count': 1, 'match': bad}})
+
+    def test_no_match_keeps_every_file(self):
+        self.assertIsNone(self.spec({'ds': {'count': 1}}).match)
+        self.assertIsNone(self.spec({'ds': 1}).match)
+        self.assertEqual(self.ordered({'ds': {'count': 1}}, [self.R13, self.R03]),
+                         [self.R13, self.R03])
+
+    def test_match_refused_for_local_text_and_dir_inputs(self):
+        # Neither shape lists SAM files, so a match there would be ignored.
+        with self.assertRaisesRegex(ValueError, 'match applies only to SAM dataset'):
+            self.spec({'f.txt': {'split_lines': 10, 'match': '*'}})
+        from utils.json2jobdef import _create_inputs_file
+        config = {'inloc': 'dir:/some/dir/',
+                  'input_data': {'a.txt': {'count': 1, 'match': '*.txt'}}}
+        with self.assertRaisesRegex(ValueError, 'match applies only to SAM dataset'):
+            _create_inputs_file(config)
+
+
 class TestFamilySplitSourceJobdef(unittest.TestCase):
     """A FamilySplitSource template (Offline Sources, Mu2e/Offline#2154: one
     output event per family of a split stage-2 event) reads art files as
@@ -9046,7 +9123,7 @@ class TestCheckTape(unittest.TestCase):
             self.DS, [self.F1, self.F2],
             locality=lambda loc, fs: {self.F1: "ONLINE",
                                       self.F2: "ONLINE_AND_NEARLINE"},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         self.assertEqual(probs, [])
 
     def test_nearline_blocks_with_prestage_hint(self):
@@ -9054,7 +9131,7 @@ class TestCheckTape(unittest.TestCase):
         probs = check_tape(
             self.DS, [self.F1],
             locality=lambda loc, fs: {self.F1: "NEARLINE"},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         self.assertEqual(len(probs), 1)
         self.assertEqual(probs[0].kind, "nearline")
         self.assertIn("/prestage", probs[0].detail)
@@ -9066,7 +9143,7 @@ class TestCheckTape(unittest.TestCase):
             seen["loc"] = mdh_loc
             return {self.F1: "ONLINE"}
         probs = check_tape(self.DS, [self.F1], locality=loc,
-                           dataset_location=lambda ds: "dcache")
+                           dataset_location=lambda ds, **kw: "dcache")
         self.assertEqual(probs, [])
         self.assertEqual(seen["loc"], "disk")
 
@@ -9077,7 +9154,7 @@ class TestCheckTape(unittest.TestCase):
             seen["loc"] = mdh_loc
             return {self.F1: "ONLINE"}
         check_tape(self.DS, [self.F1], locality=loc,
-                   dataset_location=lambda ds: "enstore")
+                   dataset_location=lambda ds, **kw: "enstore")
         self.assertEqual(seen["loc"], "tape")
 
     def test_missing_reported(self):
@@ -9085,7 +9162,7 @@ class TestCheckTape(unittest.TestCase):
         probs = check_tape(
             self.DS, [self.F1],
             locality=lambda loc, fs: {self.F1: "MISSING"},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         self.assertEqual(probs[0].kind, "missing")
 
     def test_unknown_storage_location_fails_closed(self):
@@ -9093,7 +9170,7 @@ class TestCheckTape(unittest.TestCase):
         probs = check_tape(
             self.DS, [self.F1],
             locality=lambda loc, fs: {self.F1: "ONLINE"},
-            dataset_location=lambda ds: "N/A")
+            dataset_location=lambda ds, **kw: "N/A")
         self.assertEqual(len(probs), 1)
         self.assertEqual(probs[0].kind, "query_error")
 
@@ -9102,8 +9179,34 @@ class TestCheckTape(unittest.TestCase):
         probs = check_tape(
             self.DS, [self.F1],
             locality=lambda loc, fs: {self.F1: "ERROR"},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         self.assertEqual(probs[0].kind, "query_error")
+
+    def test_check_tape_locates_by_first_input_file(self):
+        # A user dataset with files but no SAM definition: the location
+        # must come from the cnf's own first input file, never from
+        # first_file_in_definition (which finds nothing and reads 'N/A').
+        from utils.check_inputs import check_tape
+        calls = []
+        def fake(ds, **kw):
+            calls.append((ds, kw))
+            return "enstore"
+        probs = check_tape(
+            'dts.u.X.y.art',
+            ['dts.u.X.y.001430_00000000.art', 'dts.u.X.y.001430_00000001.art'],
+            locality=lambda loc, fs: {f: 'ONLINE_AND_NEARLINE' for f in fs},
+            dataset_location=fake)
+        self.assertEqual(probs, [])
+        self.assertEqual(
+            calls,
+            [('dts.u.X.y.art', {'first_file': 'dts.u.X.y.001430_00000000.art'})])
+
+    def test_check_tape_with_no_files_looks_nothing_up(self):
+        from utils.check_inputs import check_tape
+        def boom(*a, **k):
+            raise AssertionError("no files: nothing to locate")
+        self.assertEqual(
+            check_tape(self.DS, [], locality=boom, dataset_location=boom), [])
 
 
 class TestDefaultLocalityParsing(unittest.TestCase):
@@ -9383,7 +9486,7 @@ class TestCheckInputs(unittest.TestCase):
             sam_sizes=lambda ds: {self.PILE: 100},
             disk_size=lambda p: 100,
             locality=lambda loc, fs: {f: "ONLINE" for f in fs},
-            dataset_location=lambda ds: "dcache")
+            dataset_location=lambda ds, **kw: "dcache")
         os.unlink(tar)
         self.assertTrue(ok)
         self.assertEqual(probs, [])
@@ -9399,7 +9502,7 @@ class TestCheckInputs(unittest.TestCase):
             tar, "resilient",
             sam_sizes=lambda ds: {self.PILE: 100},
             disk_size=lambda p: 1048576,      # truncated pileup
-            locality=loc, dataset_location=lambda ds: "dcache")
+            locality=loc, dataset_location=lambda ds, **kw: "dcache")
         os.unlink(tar)
         self.assertFalse(ok)
         self.assertEqual([p.kind for p in probs], ["truncated"])
@@ -9414,7 +9517,7 @@ class TestCheckInputs(unittest.TestCase):
             sam_sizes=lambda ds: {self.PILE: 100},
             disk_size=lambda p: 100,
             locality=lambda loc, fs: {f: "NEARLINE" for f in fs},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         os.unlink(tar)
         self.assertFalse(ok)
         self.assertEqual([p.kind for p in probs], ["nearline"])
@@ -9431,7 +9534,7 @@ class TestCheckInputs(unittest.TestCase):
             tar, "resilient",
             sam_sizes=lambda ds: {self.PILE: 100},
             disk_size=lambda p: None,          # purged from resilient
-            locality=loc, dataset_location=lambda ds: "enstore")
+            locality=loc, dataset_location=lambda ds, **kw: "enstore")
         os.unlink(tar)
         self.assertFalse(ok)
         self.assertEqual([p.kind for p in probs], ["missing"])
@@ -9445,7 +9548,7 @@ class TestCheckInputs(unittest.TestCase):
             sam_sizes=lambda ds: {},
             disk_size=lambda p: None,
             locality=lambda loc, fs: {f: "ONLINE" for f in fs},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         os.unlink(tar)
         self.assertTrue(ok)
 
@@ -9458,7 +9561,7 @@ class TestCheckInputs(unittest.TestCase):
             sam_sizes=lambda ds: {},
             disk_size=lambda p: None,
             locality=lambda loc, fs: {f: "NEARLINE" for f in fs},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         os.unlink(tar)
         self.assertFalse(ok)
         self.assertEqual([p.kind for p in probs], ["nearline"])
@@ -9554,7 +9657,7 @@ class TestCheckDirInloc(unittest.TestCase):
         ok, probs = check_inputs(tar, "tape",
                                  sam_sizes=lambda ds: {},
                                  locality=loc,
-                                 dataset_location=lambda ds: "enstore")
+                                 dataset_location=lambda ds, **kw: "enstore")
         os.unlink(tar)
         self.assertTrue(ok)
         self.assertTrue(seen["called"])
@@ -21093,6 +21196,242 @@ class TestJson2jobdefOnce(unittest.TestCase):
             self.assertIn('--once', str(ctx.exception))
 
 
+class TestJson2jobdefOnceToTape(unittest.TestCase):
+    """`json2jobdef --once --to-tape`: a personal one-shot run whose
+    outputs go to tape, declared in SAM with the cnf as their parent. The
+    cnf is pushed after every check and the input check, before the
+    submit. No ledger, no campaign; never as mu2epro."""
+
+    CNF = 'cnf.alice.CeEndpoint.T1.0.tar'
+
+    def setUp(self):
+        from utils import json2jobdef, run_receipt
+        self.j = json2jobdef
+        self.rr = run_receipt
+        self.root = _mkdtemp()
+        self.cwd = os.getcwd()
+        self.addCleanup(os.chdir, self.cwd)
+        self.order = []
+        self.calls = {}
+
+    def _config(self, **over):
+        c = {'desc': 'CeEndpoint', 'dsconf': 'T1', 'owner': 'alice',
+             'fcl': 'x.fcl', 'njobs': 3, 'events': 10, 'run': 1,
+             'inloc': 'tape', 'outloc': {'*.art': 'tape'},
+             'simjob_setup': '/cvmfs/x/setup.sh'}
+        c.update(over)
+        return c
+
+    def _entry(self, config):
+        return {'tarball': self.CNF, 'njobs': config['njobs'], 'inloc': 'tape',
+                'outputs': [{'dataset': pat, 'location': loc}
+                            for pat, loc in config['outloc'].items()]}
+
+    def _run(self, config, in_sam=False, preflight_raises=None,
+             submit_raises=None, user='alice', push_registers=True):
+        result = {'status': 'submitted', 'cluster_id': '42',
+                  'jobsub_id': '42.0@jobsub01.fnal.gov',
+                  'tarball': self.CNF, 'njobs': config.get('njobs')}
+
+        def build(cfg, **kw):
+            self.order.append('build')
+            self.calls['build_kw'] = kw
+
+        def preflight(entry, resources=None):
+            self.order.append('preflight_entry')
+            if preflight_raises:
+                raise preflight_raises
+            return dict(entry)
+
+        def pushout(name, owner):
+            self.order.append('_pushout_to_sam')
+            self.calls['pushed'] = (name, owner)
+            self.pushed = push_registers
+
+        def locate(name):
+            self.calls.setdefault('located', []).append(name)
+            if in_sam or getattr(self, 'pushed', False):
+                return 'enstore:/pnfs/mu2e/scratch/x'
+            return ''
+
+        def submit(entry, idx, options):
+            self.order.append('submit')
+            self.calls['options'] = options
+            if submit_raises:
+                raise submit_raises
+            return result
+
+        with patch.object(self.j, 'build_jobdesc', side_effect=self._entry), \
+             patch.object(self.j, 'resolve_prodtools_dir',
+                          return_value=FAKE_PRODTOOLS_DIR), \
+             patch.object(self.j, 'prodtools_entry_keys',
+                          return_value={'prodtools_dir': FAKE_PRODTOOLS_DIR}), \
+             patch.object(self.j, 'locate_file', side_effect=locate), \
+             patch.object(self.j, '_pushout_to_sam', side_effect=pushout), \
+             patch('utils.submit.preflight_entry', side_effect=preflight), \
+             patch.object(self.j.account, 'current_account', return_value=user):
+            return self.j.submit_once(config, json_path='/j.json',
+                                      root=self.root, build=build,
+                                      submit=submit, to_tape=True)
+
+    def test_to_tape_flag_requires_once(self):
+        with self.assertRaises(SystemExit) as ctx:
+            self.j.main(['--json', '/nope.json', '--desc', 'a',
+                         '--dsconf', 'b', '--to-tape'])
+        self.assertIn('--to-tape requires --once', str(ctx.exception))
+
+    def test_to_tape_excludes_local(self):
+        with self.assertRaises(SystemExit) as ctx:
+            self.j.main(['--json', '/nope.json', '--desc', 'a',
+                         '--dsconf', 'b', '--once', '--local', '--to-tape'])
+        self.assertIn('--local', str(ctx.exception))
+        self.assertIn('--to-tape', str(ctx.exception))
+
+    def test_to_tape_flag_reaches_submit_once(self):
+        with patch.object(self.j, 'load_json', return_value=[{}]), \
+             patch.object(self.j, 'find_json_entry', return_value={}), \
+             patch.object(self.j, 'submit_once',
+                          side_effect=RuntimeError('reached')) as once:
+            with self.assertRaises(RuntimeError):
+                self.j.main(['--json', '/j.json', '--desc', 'a',
+                             '--dsconf', 'b', '--once', '--to-tape'])
+        self.assertTrue(once.call_args.kwargs['to_tape'])
+
+    def test_to_tape_accepts_tape(self):
+        receipt = self._run(self._config(outloc={'*.art': 'tape',
+                                                 '*.root': 'tape'}))
+        self.assertEqual(receipt['state'], 'submitted')
+        opts = self.calls['options']
+        self.assertIsNone(opts.ledger_db)
+        self.assertTrue(opts.declared_untracked)
+        self.assertFalse(self.calls['build_kw'].get('pushout'))
+        self.assertFalse(self.calls['build_kw'].get('enqueue'))
+
+    def test_to_tape_refuses_other_locations(self):
+        for loc in ('outstage', 'scratch', 'disk'):
+            with self.subTest(loc=loc):
+                self.order.clear()
+                with self.assertRaises(SystemExit) as ctx:
+                    self._run(self._config(outloc={'*.art': 'tape',
+                                                   '*.root': loc}))
+                self.assertIn('*.root', str(ctx.exception))
+                self.assertIn('tape', str(ctx.exception))
+                self.assertEqual(self.order, [])
+                self.assertEqual(os.listdir(self.root), [])
+
+    def test_to_tape_refuses_cnf_already_in_sam(self):
+        with self.assertRaises(SystemExit) as ctx:
+            self._run(self._config(), in_sam=True)
+        self.assertIn(self.CNF, str(ctx.exception))
+        self.assertIn('never reused', str(ctx.exception))
+        self.assertEqual(self.order, [])
+        self.assertEqual(os.listdir(self.root), [])
+
+    def test_to_tape_pushes_cnf_after_input_check_before_submit(self):
+        self._run(self._config())
+        self.assertEqual(self.order,
+                         ['build', 'preflight_entry', '_pushout_to_sam', 'submit'])
+        self.assertEqual(self.calls['pushed'], (self.CNF, 'alice'))
+
+    def test_to_tape_input_check_failure_pushes_nothing(self):
+        # The real input check prints its report and exits 2, with no text.
+        with self.assertRaises(SystemExit) as ctx:
+            self._run(self._config(), preflight_raises=SystemExit(2))
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertEqual(self.order, ['build', 'preflight_entry'])
+        got = self.rr.read(self.root, 'cnf.alice.CeEndpoint.T1.0')
+        self.assertEqual(got['state'], 'failed')
+        self.assertNotIn('declared', got)
+
+    def test_to_tape_failure_with_a_bare_exit_code_records_readable_error(self):
+        # "2" alone would tell run_status nothing about why the run failed.
+        with self.assertRaises(SystemExit):
+            self._run(self._config(), preflight_raises=SystemExit(2))
+        error = self.rr.read(self.root, 'cnf.alice.CeEndpoint.T1.0')['error']
+        self.assertIn('exit code 2', error)
+        self.assertIn('input check', error)
+
+    def test_to_tape_refuses_firstjob(self):
+        # run_status reports a --once run from cnf index 0; a window would
+        # list the wrong tape paths and no logs.
+        with self.assertRaises(SystemExit) as ctx:
+            self._run(self._config(firstjob=5))
+        self.assertIn('firstjob=5', str(ctx.exception))
+        self.assertEqual(self.order, [])
+        self.assertEqual(os.listdir(self.root), [])
+
+    def test_to_tape_push_that_registers_nothing_fails_loudly(self):
+        # _pushout_to_sam skips quietly when the local cnf is missing; the
+        # worker would then fail every job on its parent declaration.
+        with self.assertRaises(SystemExit) as ctx:
+            self._run(self._config(), push_registers=False)
+        self.assertIn('not in SAM', str(ctx.exception))
+        self.assertNotIn('submit', self.order)
+        got = self.rr.read(self.root, 'cnf.alice.CeEndpoint.T1.0')
+        self.assertEqual(got['state'], 'failed')
+
+    def test_to_tape_receipt_records_declared(self):
+        receipt = self._run(self._config())
+        self.assertIs(receipt['declared'], True)
+        self.assertIsNone(receipt['outstage'])
+        self.assertEqual(receipt['cluster_id'], '42')
+
+    def test_to_tape_still_refuses_mu2epro_and_owner_mu2e(self):
+        for user, owner in (('mu2epro', 'alice'), ('alice', 'mu2e')):
+            with self.subTest(user=user, owner=owner):
+                with self.assertRaises(SystemExit) as ctx:
+                    self._run(self._config(owner=owner), user=user)
+                self.assertIn('personal runs only', str(ctx.exception))
+
+    def test_once_without_to_tape_unchanged(self):
+        with patch.object(self.j.account, 'current_account', return_value='alice'):
+            with self.assertRaises(SystemExit) as ctx:
+                self.j.submit_once(self._config(), root=self.root,
+                                   build=lambda *a, **k: None,
+                                   submit=lambda *a, **k: None)
+        self.assertIn('needs every output on outstage', str(ctx.exception))
+
+
+class TestCheckTrackingDeclaredUntracked(unittest.TestCase):
+    """submit._check_tracking: `declared_untracked` is the one exception to
+    "declared if and only if ledger-tracked" -- a personal --once --to-tape
+    run, every output declared, no ledger, never production."""
+
+    def _entry(self, *locs, tarball='cnf.alice.D.C.0.tar'):
+        return {'tarball': tarball,
+                'outputs': [{'dataset': f'*.{i}', 'location': loc}
+                            for i, loc in enumerate(locs)]}
+
+    def _check(self, entry, user='alice', **opts):
+        from utils import submit
+        options = submit.SubmitOptions(ledger_db=opts.pop('ledger_db', None), **opts)
+        with patch.object(submit.account, 'current_account', return_value=user):
+            submit._check_tracking(entry, options)
+
+    def test_check_tracking_declared_untracked(self):
+        self._check(self._entry('tape', 'tape'), declared_untracked=True)
+        with self.assertRaisesRegex(ValueError, 'every output goes to outstage'):
+            self._check(self._entry('tape'))
+        with self.assertRaisesRegex(ValueError, 'outstage'):
+            self._check(self._entry('outstage', 'tape'), declared_untracked=True)
+
+    def test_declared_untracked_is_never_production(self):
+        with self.assertRaisesRegex(ValueError, 'mu2epro'):
+            self._check(self._entry('tape'), user='mu2epro', declared_untracked=True)
+        with self.assertRaisesRegex(ValueError, 'mu2e'):
+            self._check(self._entry('tape', tarball='cnf.mu2e.D.C.0.tar'),
+                        declared_untracked=True)
+
+    def test_declared_untracked_with_a_ledger_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'declared_untracked'):
+            self._check(self._entry('tape'), ledger_db='/x.db',
+                        declared_untracked=True)
+
+    def test_default_is_false(self):
+        from utils.submit import SubmitOptions
+        self.assertFalse(SubmitOptions(ledger_db=None).declared_untracked)
+
+
 class TestOutstageForMatchesTheSubmitCommand(unittest.TestCase):
     def test_receipt_path_equals_what_the_jobs_are_told(self):
         from utils import jobsub_argv
@@ -21134,7 +21473,7 @@ class TestMcpRunStatus(unittest.TestCase):
                        jobid='42.0@jobsub01.fnal.gov', njobs=3,
                        outstage=self.OUT)
 
-    def _status(self, clusters=None, reason=None, codes=None):
+    def _status(self, clusters=None, reason=None, codes=None, log_names=None):
         class FakePars:
             def __init__(self, path):
                 pass
@@ -21152,11 +21491,56 @@ class TestMcpRunStatus(unittest.TestCase):
             seen['history'] = (jobid, njobs)
             return dict(codes or {})
 
+        def log_names_fn(dataset):
+            seen.setdefault('log_ds', []).append(dataset)
+            if isinstance(log_names, Exception):
+                raise log_names
+            return list(log_names or [])
+
         out = self.runs.run_status(self.NAME, user='alice',
                                    runs_root=self.root,
                                    clusters_fn=clusters_fn,
-                                   codes_fn=codes_fn, job_pars_fn=FakePars)
+                                   codes_fn=codes_fn, job_pars_fn=FakePars,
+                                   log_names_fn=log_names_fn)
         return out, seen
+
+    def _submitted_to_tape(self):
+        self.rr.update(self.dir, state='submitted', cluster_id='42',
+                       jobid='42.0@jobsub01.fnal.gov', njobs=3,
+                       outstage=None, declared=True)
+
+    def test_run_status_to_tape_reports_tape_outputs_and_logs(self):
+        from utils.file_resolver import file_path_at
+        self._submitted_to_tape()
+        logs = ['log.alice.CeEndpoint.T1.0-1795931772.log',
+                'log.alice.CeEndpoint.T1.1-1795931800.log']
+        out, seen = self._status(clusters={}, codes={0: 0, 1: 7, 2: 0},
+                                 log_names=logs)
+        self.assertEqual(out['state'], 'short')
+        self.assertIs(out['declared'], True)
+        self.assertEqual(seen['log_ds'], ['log.alice.CeEndpoint.T1.log'])
+        self.assertEqual(out['outputs'][0], [file_path_at(
+            'dts.alice.CeEndpoint.T1.001430_00000000.art', 'tape')])
+        # a failed job's log is the one most worth reading
+        self.assertEqual(out['logs'], {'state': 'known', 'paths': {
+            0: file_path_at(logs[0], 'scratch'),
+            1: file_path_at(logs[1], 'scratch')}})
+
+    def test_run_status_outstage_run_has_no_logs_block(self):
+        self._submitted()
+        out, seen = self._status(clusters={}, codes={0: 0, 1: 0, 2: 0})
+        self.assertEqual(out['state'], 'done')
+        self.assertNotIn('log_ds', seen)
+        self.assertNotIn('logs', out)
+
+    def test_run_status_to_tape_log_listing_failure_is_unknown(self):
+        self._submitted_to_tape()
+        out, _ = self._status(clusters={}, codes={0: 0, 1: 0, 2: 0},
+                              log_names=RuntimeError('SAM down'))
+        self.assertEqual(out['state'], 'done')       # exit codes still decide
+        self.assertEqual(out['logs']['state'], 'unknown')
+        self.assertIn('SAM down', out['logs']['reason'])
+        self.assertNotIn('paths', out['logs'])
 
     def test_a_run_on_a_schedd_the_query_never_asked_is_unknown(self):
         # Review of #83: a snapshot that reached only other schedds read
@@ -21409,6 +21793,30 @@ class TestSubmitOnceTool(unittest.TestCase):
         from prodtools_mcp_write import server
         self.assertIn('submit_once', server.TOOL_NAMES)
 
+    def test_submit_once_to_tape_adds_flag(self):
+        _, run = self._call({'rc': 0, 'stderr': '',
+                             'stdout': f'RECEIPT {self.receipt}\n'},
+                            to_tape=True)
+        self.assertEqual(run.call_args[0][0][-2:], ['--once', '--to-tape'])
+        _, run = self._call({'rc': 0, 'stderr': '',
+                             'stdout': f'RECEIPT {self.receipt}\n'})
+        self.assertNotIn('--to-tape', run.call_args[0][0])
+
+    def test_submit_once_to_tape_still_self_only(self):
+        with patch('prodtools_mcp_write.runner.run_cli') as run:
+            with self.assertRaises(ValueError):
+                self.tools.submit_once(self.json_path, 'D', 'C', 'mu2epro',
+                                       confirm=True, to_tape=True)
+        run.assert_not_called()
+
+    def test_submit_once_to_tape_must_be_a_bool(self):
+        # The MCP layer can hand over "false", which is truthy.
+        with patch('prodtools_mcp_write.runner.run_cli') as run:
+            with self.assertRaisesRegex(ValueError, 'to_tape must be a bool'):
+                self.tools.submit_once(self.json_path, 'D', 'C', 'self',
+                                       to_tape='false')
+        run.assert_not_called()
+
 
 class TestLocalityAuthFailureIsNotMissing(unittest.TestCase):
     """mdh raises RuntimeError both for a 404 ("File not found in dCache:
@@ -21448,7 +21856,7 @@ class TestLocalityAuthFailureIsNotMissing(unittest.TestCase):
             'sim.mu2e.X.Y.art', [self.F],
             locality=lambda loc, files: {
                 self.F: 'ERROR: Error checking if token is valid'},
-            dataset_location=lambda ds: 'enstore')
+            dataset_location=lambda ds, **kw: 'enstore')
         self.assertEqual([p.kind for p in probs], ['query_error'])
         self.assertIn('token is valid', probs[0].detail)
         self.assertIn('klist', probs[0].detail)
