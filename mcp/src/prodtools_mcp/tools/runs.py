@@ -8,6 +8,12 @@ record, by the rule utils/jobwait already lives by: runjob.sh -> runmu2e
 runs the output copy INSIDE the job, so a job can only exit 0 after its
 copies landed. No filesystem is consulted.
 
+A `--once --to-tape` run (receipt `declared: true`) is the exception to
+"nothing in SAM": its cnf, outputs and logs are declared. Its outputs are
+reported at their tape paths, and its logs (`logs`) are found by one
+listing of the log dataset, since pushOutput stamps each log name with its
+own run time.
+
 Read-only, like everything in this server: the exit codes are fetched on
 demand and never written down. Condor history fades after about two
 weeks; from then on a run reads `unknown`, never `short` and never
@@ -61,6 +67,11 @@ def _default_codes_fn(jobid, njobs, log=None):
                                       log=log or (lambda *_: None))
 
 
+def _default_log_names_fn(dataset):
+    from utils.samweb_wrapper import list_files, q_dataset
+    return list_files(q_dataset(dataset))
+
+
 def _default_job_pars_fn(path):
     from utils.jobquery import Mu2eJobPars
     return Mu2eJobPars(path)
@@ -68,7 +79,8 @@ def _default_job_pars_fn(path):
 
 def run_status(name, mine=False, user=None, runs_root=None,
                clusters_fn=None, codes_fn=None, job_pars_fn=None,
-               alive_fn=None, host_fn=None, now_fn=None, all_outputs=False):
+               alive_fn=None, host_fn=None, now_fn=None, all_outputs=False,
+               log_names_fn=None):
     from utils import jobwait, run_receipt
     root, login = _root_for(mine, user)
     root = runs_root or root
@@ -86,7 +98,7 @@ def run_status(name, mine=False, user=None, runs_root=None,
            ('name', 'state', 'created_utc', 'submitted_utc', 'jobid',
             'cluster_id', 'njobs', 'outstage', 'prodtools_dir', 'error',
             'executor', 'host', 'pid', 'started_utc', 'summary', 'log',
-            'parallel', 'server')
+            'parallel', 'server', 'declared')
            if receipt.get(k) is not None}
     out['receipt'] = os.path.join(root, name, run_receipt.RECEIPT)
     executor = receipt.get('executor')
@@ -123,12 +135,18 @@ def run_status(name, mine=False, user=None, runs_root=None,
 
     codes = (codes_fn or _default_codes_fn)(receipt['jobid'], njobs)
     cnf = os.path.join(root, name, name + '.tar')
+    to_tape = bool(receipt.get('declared'))
     summary = jobwait.summary(
         SimpleNamespace(jobdef=cnf, cluster=receipt['jobid'], njobs=njobs,
-                        first=0, outstage=receipt.get('outstage')),
+                        first=0, outstage=receipt.get('outstage'),
+                        to_tape=to_tape),
         codes, (job_pars_fn or _default_job_pars_fn)(cnf))
     failed, unknown = _fill_jobs(out, njobs, summary,
                                  all_outputs=all_outputs)
+    if to_tape:
+        out['logs'] = _declared_logs(cnf, njobs,
+                                     log_names_fn or _default_log_names_fn,
+                                     all_outputs)
     if unknown:
         out['state'] = 'unknown'
         out['note'] = (f'condor history has no record of how {len(unknown)} '
@@ -139,6 +157,26 @@ def run_status(name, mine=False, user=None, runs_root=None,
     else:
         out['state'] = 'short' if failed else 'done'
     return out
+
+
+def _declared_logs(cnf, njobs, log_names_fn, all_outputs=False):
+    """A `--once --to-tape` run's job logs: declared on scratch, under a
+    name pushOutput stamps with its run time, so they are found by one
+    listing of the log dataset (jobwait.log_paths). Failed jobs' logs are
+    listed too. A failed listing is `unknown` with no paths, never an
+    empty set: the logs may well be there."""
+    from utils import jobwait
+    try:
+        names = log_names_fn(jobwait.log_dataset(cnf))
+    except Exception as e:
+        return {'state': 'unknown',
+                'reason': f'listing {jobwait.log_dataset(cnf)} failed: {e}'}
+    paths = jobwait.log_paths(names, cnf, range(njobs))
+    block = {'state': 'known', 'paths': paths}
+    if not all_outputs and len(paths) > INDEX_CAP:
+        block['paths'] = {i: paths[i] for i in sorted(paths)[:INDEX_CAP]}
+        block['truncated'] = len(paths)
+    return block
 
 
 def _fill_jobs(out, njobs, summary, all_outputs=False):

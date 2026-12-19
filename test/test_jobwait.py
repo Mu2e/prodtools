@@ -459,6 +459,20 @@ class TestDrive(unittest.TestCase):
                     path.startswith(f"/pnfs/out/777/{proc}/sim."),
                     path)
 
+    def test_to_tape_summary_uses_tape_paths(self):
+        # A --once --to-tape run: every output is declared on tape, so its
+        # path follows from the name alone.
+        from utils.file_resolver import file_path_at
+        hist = _hist((0, 0), (1, 0), (2, 0))
+        _, plain = self._drive(self._args(), hist)
+        _, data = self._drive(self._args(to_tape=True), hist)
+        for bare, job in zip(plain['jobs'], data['jobs']):
+            self.assertTrue(job['outputs'])
+            self.assertEqual(job['outputs'],
+                             [file_path_at(n, 'tape') for n in bare['outputs']])
+            for path in job['outputs']:
+                self.assertTrue(path.startswith('/pnfs/mu2e/tape/'), path)
+
     def test_dev_null_sink_not_reported_as_output(self):
         _, data = self._drive(self._args(), _hist((0, 0), (1, 0), (2, 0)))
         for job in data['jobs']:
@@ -479,6 +493,39 @@ class TestDrive(unittest.TestCase):
     def test_json_written_atomically(self):
         self._drive(self._args(), _hist((0, 0), (1, 0), (2, 0)))
         self.assertEqual(os.listdir(self.tmpdir), ['wait.json'])
+
+
+class TestLogPaths(unittest.TestCase):
+    """log_paths: a declared run's job logs, found by name in the log
+    dataset. pushOutput appends "-<unix run time>" to every log's
+    sequencer, so the name cannot be computed from the cnf."""
+
+    CNF = 'cnf.u.D.C.0.tar'
+
+    def test_log_dataset_is_named_from_the_cnf(self):
+        from utils.jobwait import log_dataset
+        self.assertEqual(log_dataset('/some/dir/' + self.CNF), 'log.u.D.C.log')
+
+    def test_log_paths_picks_newest_per_index(self):
+        from utils.file_resolver import file_path_at
+        from utils.jobwait import log_paths
+        names = ['log.u.D.C.1-1700000000.log',
+                 'log.u.D.C.1-1700000500.log',      # index 1, newer attempt
+                 'log.u.D.C.12-1700000100.log',     # 12 is not 1
+                 'log.u.Other.C.2-1700000100.log',  # another cnf
+                 'log.u.D.C.x-5.log']               # not an index
+        got = log_paths(names, self.CNF, [1, 12, 2])
+        self.assertEqual(got, {
+            1: file_path_at('log.u.D.C.1-1700000500.log', 'scratch'),
+            12: file_path_at('log.u.D.C.12-1700000100.log', 'scratch')})
+        for path in got.values():
+            self.assertTrue(path.startswith('/pnfs/mu2e/scratch/'), path)
+
+    def test_a_log_without_run_time_still_counts(self):
+        from utils.file_resolver import file_path_at
+        from utils.jobwait import log_paths
+        self.assertEqual(log_paths(['log.u.D.C.3.log'], self.CNF, [3]),
+                         {3: file_path_at('log.u.D.C.3.log', 'scratch')})
 
 
 if __name__ == '__main__':

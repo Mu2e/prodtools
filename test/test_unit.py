@@ -21455,7 +21455,7 @@ class TestMcpRunStatus(unittest.TestCase):
                        jobid='42.0@jobsub01.fnal.gov', njobs=3,
                        outstage=self.OUT)
 
-    def _status(self, clusters=None, reason=None, codes=None):
+    def _status(self, clusters=None, reason=None, codes=None, log_names=None):
         class FakePars:
             def __init__(self, path):
                 pass
@@ -21473,11 +21473,56 @@ class TestMcpRunStatus(unittest.TestCase):
             seen['history'] = (jobid, njobs)
             return dict(codes or {})
 
+        def log_names_fn(dataset):
+            seen.setdefault('log_ds', []).append(dataset)
+            if isinstance(log_names, Exception):
+                raise log_names
+            return list(log_names or [])
+
         out = self.runs.run_status(self.NAME, user='alice',
                                    runs_root=self.root,
                                    clusters_fn=clusters_fn,
-                                   codes_fn=codes_fn, job_pars_fn=FakePars)
+                                   codes_fn=codes_fn, job_pars_fn=FakePars,
+                                   log_names_fn=log_names_fn)
         return out, seen
+
+    def _submitted_to_tape(self):
+        self.rr.update(self.dir, state='submitted', cluster_id='42',
+                       jobid='42.0@jobsub01.fnal.gov', njobs=3,
+                       outstage=None, declared=True)
+
+    def test_run_status_to_tape_reports_tape_outputs_and_logs(self):
+        from utils.file_resolver import file_path_at
+        self._submitted_to_tape()
+        logs = ['log.alice.CeEndpoint.T1.0-1795931772.log',
+                'log.alice.CeEndpoint.T1.1-1795931800.log']
+        out, seen = self._status(clusters={}, codes={0: 0, 1: 7, 2: 0},
+                                 log_names=logs)
+        self.assertEqual(out['state'], 'short')
+        self.assertIs(out['declared'], True)
+        self.assertEqual(seen['log_ds'], ['log.alice.CeEndpoint.T1.log'])
+        self.assertEqual(out['outputs'][0], [file_path_at(
+            'dts.alice.CeEndpoint.T1.001430_00000000.art', 'tape')])
+        # a failed job's log is the one most worth reading
+        self.assertEqual(out['logs'], {'state': 'known', 'paths': {
+            0: file_path_at(logs[0], 'scratch'),
+            1: file_path_at(logs[1], 'scratch')}})
+
+    def test_run_status_outstage_run_has_no_logs_block(self):
+        self._submitted()
+        out, seen = self._status(clusters={}, codes={0: 0, 1: 0, 2: 0})
+        self.assertEqual(out['state'], 'done')
+        self.assertNotIn('log_ds', seen)
+        self.assertNotIn('logs', out)
+
+    def test_run_status_to_tape_log_listing_failure_is_unknown(self):
+        self._submitted_to_tape()
+        out, _ = self._status(clusters={}, codes={0: 0, 1: 0, 2: 0},
+                              log_names=RuntimeError('SAM down'))
+        self.assertEqual(out['state'], 'done')       # exit codes still decide
+        self.assertEqual(out['logs']['state'], 'unknown')
+        self.assertIn('SAM down', out['logs']['reason'])
+        self.assertNotIn('paths', out['logs'])
 
     def test_a_run_on_a_schedd_the_query_never_asked_is_unknown(self):
         # Review of #83: a snapshot that reached only other schedds read
