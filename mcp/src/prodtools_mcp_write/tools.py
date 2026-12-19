@@ -400,7 +400,8 @@ def _all_campaigns(db):
 
 
 def submit_once(json: str, desc: str, dsconf: str, run_as: str,
-                confirm: bool = False, prodtools_dir: Optional[str] = None):
+                confirm: bool = False, prodtools_dir: Optional[str] = None,
+                to_tape: bool = False):
     """Submit one entry ONCE, with every output on outstage and nothing
     in SAM -- `json2jobdef --once`.
 
@@ -425,7 +426,20 @@ def submit_once(json: str, desc: str, dsconf: str, run_as: str,
     tarball's own environment: it is unpacked once into
     /exp/mu2e/data/users/<you>/prodtools/code/<sha256>/ and its
     Code/setup.sh is sourced where a Musing's setup.sh would be.
+
+    `to_tape=True` (`--once --to-tape`): every `outloc` value must be
+    "tape" instead. The cnf is pushed to SAM after the input check, and
+    the worker declares the outputs on tape (the cnf as their parent) and
+    the logs on scratch. Still no ledger and no recovery: a failed run is
+    the caller's to clean up -- rerun it under a new desc or dsconf (a cnf
+    name is never reused) and retire the partial files. The receipt has
+    `declared: true` and no `outstage`; run_status then lists the tape
+    paths and, under `logs`, each job's log.
     """
+    # A non-bool here would be the MCP layer handing over a string
+    # ("false" is truthy); refuse it rather than guess.
+    if not isinstance(to_tape, bool):
+        raise ValueError(f"to_tape must be a bool, got {to_tape!r}")
     if run_as != 'self':
         raise ValueError(
             f"submit_once is run_as=\"self\" only, got {run_as!r}: "
@@ -436,6 +450,8 @@ def submit_once(json: str, desc: str, dsconf: str, run_as: str,
                                           allow_code=True)
     argv = ['bin/json2jobdef', '--json', json, '--desc', desc,
             '--dsconf', dsconf, '--once']
+    if to_tape:
+        argv.append('--to-tape')
     if prodtools_dir is not None:
         argv += ['--prodtools-dir', prodtools_dir]
     result = runner.run_cli(argv, run_as, simjob_setup=simjob_setup)

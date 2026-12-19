@@ -315,6 +315,26 @@ jobsub_submit, a receipt, nothing in SAM), or run it on this node with
 detached under the same receipt (`--parallel N` jobs at once, default 4,
 at most 16). Neither pushes anything to SAM.
 
+`--once --to-tape` is the declared variant, for a personal run whose
+outputs should live on tape: every `outloc` value must be `"tape"`
+instead of `"outstage"` (disk is refused: a user token cannot write
+`/mu2e/persistent/datasets`). After the build and the input check, the
+cnf is pushed to SAM; the worker then declares each output on tape with
+the cnf as its parent, and each log on scratch. There is still no ledger
+and no recovery. A cnf name SAM already has is refused, so a failed run
+is rerun under a new `desc` or `dsconf`. `--to-tape` requires `--once`
+and excludes `--local`; the write MCP tool takes it as
+`submit_once(..., to_tape=true)`.
+
+```bash
+# my_tape.json: an entry with "outloc": {"*.art": "tape"}
+json2jobdef --json my_tape.json --desc MyStudy --dsconf v1 --once --to-tape
+```
+
+`run_status` reports such a run's outputs at their tape paths and, under
+`logs`, each job's log on scratch. Log names are found in SAM, not
+computed: pushOutput appends the run time to every log's sequencer.
+
 `--local --site eaf` runs that `runlocal` on your Fermilab EAF CPU
 server instead of this node (8 cores guaranteed, 64 GiB; `--parallel`
 defaults to 8). It starts the server through the hub API with your
@@ -735,6 +755,14 @@ full sorted list:
   file, or fewer than `max_nfiles`, is an error (a short range would make
   sequential readers reuse files). SAM datasets only: refused with
   `split_lines`, `chunk_lines` and a `dir:` inloc.
+- Optional `"match": "<glob>"` (an fnmatch glob on the file name, case
+  sensitive) keeps only the matching files of the dataset, before
+  `offset`, `max_nfiles` or `random` apply, so one step can read one
+  point's files out of a dataset several points share:
+  `{"dts.oksuzian.Study.v1.art": {"count": 1, "match": "*_R03.art"}}`. A
+  match that selects no file is an error naming the glob, never an empty
+  input list. SAM datasets only: refused with `split_lines`, `chunk_lines`
+  and a `dir:` inloc.
 
 ## 5. FCL Generation (`jobfcl`, `fcldump`)
 

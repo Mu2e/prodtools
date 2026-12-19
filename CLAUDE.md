@@ -137,7 +137,12 @@ ledger, no recovery, `run_as="self"` only. `run_status(name, user=)` on
 the read-only server is the only thing that can see such a run; neither
 `campaign_status` nor any dataset tool can. `utils/submit.py` enforces
 the line both ways: ledger-tracked if and only if the outputs are
-declared. It also takes code-tarball entries (`code`, no `simjob_setup`),
+declared. The one exception is `submit_once(to_tape=true)`
+(`json2jobdef --once --to-tape`): every outloc `tape`, the cnf pushed to
+SAM after the input check, outputs declared on tape and logs on scratch,
+still no ledger and no recovery, never production
+(`SubmitOptions.declared_untracked`). `run_status` lists its tape paths
+and, under `logs`, each job's log. It also takes code-tarball entries (`code`, no `simjob_setup`),
 built in the tarball's own environment (`utils/code_cache.py`);
 `push_cnf` takes them for `run_as="self"` and refuses them for mu2epro.
 A fourth, `run_local`, runs an entry (Musing or

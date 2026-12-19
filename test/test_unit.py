@@ -21775,6 +21775,30 @@ class TestSubmitOnceTool(unittest.TestCase):
         from prodtools_mcp_write import server
         self.assertIn('submit_once', server.TOOL_NAMES)
 
+    def test_submit_once_to_tape_adds_flag(self):
+        _, run = self._call({'rc': 0, 'stderr': '',
+                             'stdout': f'RECEIPT {self.receipt}\n'},
+                            to_tape=True)
+        self.assertEqual(run.call_args[0][0][-2:], ['--once', '--to-tape'])
+        _, run = self._call({'rc': 0, 'stderr': '',
+                             'stdout': f'RECEIPT {self.receipt}\n'})
+        self.assertNotIn('--to-tape', run.call_args[0][0])
+
+    def test_submit_once_to_tape_still_self_only(self):
+        with patch('prodtools_mcp_write.runner.run_cli') as run:
+            with self.assertRaises(ValueError):
+                self.tools.submit_once(self.json_path, 'D', 'C', 'mu2epro',
+                                       confirm=True, to_tape=True)
+        run.assert_not_called()
+
+    def test_submit_once_to_tape_must_be_a_bool(self):
+        # The MCP layer can hand over "false", which is truthy.
+        with patch('prodtools_mcp_write.runner.run_cli') as run:
+            with self.assertRaisesRegex(ValueError, 'to_tape must be a bool'):
+                self.tools.submit_once(self.json_path, 'D', 'C', 'self',
+                                       to_tape='false')
+        run.assert_not_called()
+
 
 class TestLocalityAuthFailureIsNotMissing(unittest.TestCase):
     """mdh raises RuntimeError both for a 404 ("File not found in dCache:

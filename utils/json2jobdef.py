@@ -901,8 +901,9 @@ def main(argv=None):
                    help='Submit the entry ONCE to outstage: build the cnf '
                         'locally, send every job in one jobsub_submit, '
                         'write a receipt. Nothing reaches SAM, no ledger, '
-                        'no recovery; every outloc must be "outstage"; '
-                        'never as mu2epro. Excludes --prod/--enqueue.')
+                        'no recovery; every outloc must be "outstage" '
+                        '("tape" with --to-tape); never as mu2epro. '
+                        'Excludes --prod/--enqueue.')
     p.add_argument('--to-tape', action='store_true',
                    help='With --once: every outloc must be "tape" instead '
                         'of "outstage". The cnf is pushed to SAM after the '
