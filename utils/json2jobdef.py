@@ -7,6 +7,7 @@ Usage (from the repo root, with `muse setup ops` sourced):
   - As module:   python3 -m utils.json2jobdef --help
   - Direct file: python3 utils/json2jobdef.py --help
 """
+import fnmatch
 import io
 import os, sys
 import re
@@ -192,11 +193,13 @@ def _create_inputs_file(config, exclude_files=None):
     #     "inloc": "dir:/cvmfs/.../DataFiles/PBI/",
     #     "input_data": {"PBI_Normal_33344.txt": 1}
     if _is_dir_inloc(config):
-        if any(spec.offset for spec in normalize_input_data(input_data)):
-            raise ValueError(
-                "input_data: offset applies only to SAM dataset selection; a dir: "
-                "inloc lists its files as the input_data keys, so list only the "
-                "files to read")
+        specs = normalize_input_data(input_data)
+        for key in ('offset', 'match'):
+            if any(getattr(spec, key) for spec in specs):
+                raise ValueError(
+                    f"input_data: {key} applies only to SAM dataset selection; a dir: "
+                    "inloc lists its files as the input_data keys, so list only the "
+                    "files to read")
         with open('inputs.txt', 'w') as f:
             for key in input_data.keys():
                 f.write(key + '\n')
@@ -253,6 +256,7 @@ def _random_files(config, spec, query):
     files = list_files(query)
     if not files:
         raise ValueError(f"No files returned for query: {query}")
+    files = _matching(spec, files, query)
 
     if njobs == -1:
         njobs = max(1, len(files) // max(per_job, 1))
@@ -267,11 +271,28 @@ def _random_files(config, spec, query):
     return _random_selection(files, total_needed, seed_source)
 
 
+def _matching(spec, files, query):
+    """The files whose name matches `spec.match` (fnmatch, case-sensitive),
+    in their listed order; all of them when there is no match. A match
+    that selects nothing is an error, never an empty input list: a typo
+    in the glob would otherwise build a cnf with no jobs."""
+    if spec.match is None:
+        return files
+    kept = [f for f in files if fnmatch.fnmatchcase(os.path.basename(f), spec.match)]
+    if not kept:
+        raise ValueError(
+            f"input_data spec for {spec.source}: match {spec.match!r} selects none "
+            f"of the {len(files)} files of {query!r}")
+    return kept
+
+
 def _ordered_files(spec, query, exclude_files=None):
     """All matching files in SAM order, or, when `offset` or `max_nfiles` is
     set, the sorted list from `offset` capped at `max_nfiles`; minus
-    `exclude_files`."""
+    `exclude_files`. A `match` glob filters the list first."""
     files = list_files(query)
+    if spec.match is not None:
+        files = _matching(spec, files, query)
     if spec.offset or spec.max_nfiles is not None:
         matched = len(files)
         stop = None if spec.max_nfiles is None else spec.offset + spec.max_nfiles

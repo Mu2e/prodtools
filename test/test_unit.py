@@ -2035,6 +2035,83 @@ class TestInputDataOffset(unittest.TestCase):
                 normalize_input_data({'ds': {'count': 1, 'offset': bad}})
 
 
+class TestInputMatchFilter(unittest.TestCase):
+    """input_data `match`: an fnmatch glob on the file name, applied to
+    the listed files before sorting, slicing or sampling, so one step can
+    read one point's files out of a dataset several points share."""
+
+    R03 = 'dts.u.X.y.001430_00000000_R03.art'
+    XR03 = 'dts.u.X.y.001430_00000000xR03.art'
+    R13 = 'dts.u.X.y.001430_00000000_R13.art'
+
+    def spec(self, input_data):
+        from utils.config_utils import normalize_input_data
+        return normalize_input_data(input_data)[0]
+
+    def ordered(self, input_data, files):
+        from utils.json2jobdef import _ordered_files
+        with patch('utils.json2jobdef.list_files', return_value=list(files)):
+            return _ordered_files(self.spec(input_data), 'q')
+
+    def randomly(self, input_data, files, njobs=1):
+        from utils.json2jobdef import _random_files
+        config = {'owner': 'u', 'desc': 'D', 'dsconf': 'C', 'njobs': njobs}
+        with patch('utils.json2jobdef.list_files', return_value=list(files)):
+            return _random_files(config, self.spec(input_data), 'q')
+
+    def test_match_keeps_only_matching_files(self):
+        got = self.ordered({'ds': {'count': 1, 'match': '*_R03.art'}},
+                           [self.R03, self.XR03, self.R13])
+        self.assertEqual(got, [self.R03])
+
+    def test_match_applies_before_offset_and_max_nfiles(self):
+        files = ['dts.u.X.y.4_R03.art', 'dts.u.X.y.1_R13.art',
+                 'dts.u.X.y.2_R03.art', 'dts.u.X.y.3_R13.art']
+        got = self.ordered({'ds': {'count': 1, 'match': '*_R03.art',
+                                   'max_nfiles': 1}}, files)
+        self.assertEqual(got, ['dts.u.X.y.2_R03.art'])
+
+    def test_match_applies_to_random_selection(self):
+        files = [f'dts.u.X.y.{i:03d}_R{"03" if i % 3 == 0 else "13"}.art'
+                 for i in range(30)]
+        got = self.randomly({'ds': {'count': 2, 'random': True,
+                                    'match': '*_R03.art'}}, files, njobs=4)
+        self.assertEqual(len(got), 8)
+        self.assertTrue(all(f.endswith('_R03.art') for f in got), got)
+
+    def test_match_selecting_nothing_fails_like_empty_dataset(self):
+        # A typo in the point label must fail loudly before any build,
+        # never produce a cnf with zero jobs.
+        for run in (self.ordered, self.randomly):
+            with self.subTest(run=run.__name__):
+                with self.assertRaisesRegex(
+                        ValueError, r"match '\*_R99\.art' selects none of the 3 files"):
+                    run({'ds': {'count': 1, 'match': '*_R99.art'}},
+                        [self.R03, self.XR03, self.R13])
+
+    def test_match_must_be_nonempty_string(self):
+        for bad in ('', 3, None, ['*_R03.art']):
+            with self.subTest(match=bad):
+                with self.assertRaisesRegex(ValueError, 'match must be a non-empty string'):
+                    self.spec({'ds': {'count': 1, 'match': bad}})
+
+    def test_no_match_keeps_every_file(self):
+        self.assertIsNone(self.spec({'ds': {'count': 1}}).match)
+        self.assertIsNone(self.spec({'ds': 1}).match)
+        self.assertEqual(self.ordered({'ds': {'count': 1}}, [self.R13, self.R03]),
+                         [self.R13, self.R03])
+
+    def test_match_refused_for_local_text_and_dir_inputs(self):
+        # Neither shape lists SAM files, so a match there would be ignored.
+        with self.assertRaisesRegex(ValueError, 'match applies only to SAM dataset'):
+            self.spec({'f.txt': {'split_lines': 10, 'match': '*'}})
+        from utils.json2jobdef import _create_inputs_file
+        config = {'inloc': 'dir:/some/dir/',
+                  'input_data': {'a.txt': {'count': 1, 'match': '*.txt'}}}
+        with self.assertRaisesRegex(ValueError, 'match applies only to SAM dataset'):
+            _create_inputs_file(config)
+
+
 class TestFamilySplitSourceJobdef(unittest.TestCase):
     """A FamilySplitSource template (Offline Sources, Mu2e/Offline#2154: one
     output event per family of a split stage-2 event) reads art files as
