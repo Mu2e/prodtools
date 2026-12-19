@@ -21196,6 +21196,224 @@ class TestJson2jobdefOnce(unittest.TestCase):
             self.assertIn('--once', str(ctx.exception))
 
 
+class TestJson2jobdefOnceToTape(unittest.TestCase):
+    """`json2jobdef --once --to-tape`: a personal one-shot run whose
+    outputs go to tape, declared in SAM with the cnf as their parent. The
+    cnf is pushed after every check and the input check, before the
+    submit. No ledger, no campaign; never as mu2epro."""
+
+    CNF = 'cnf.alice.CeEndpoint.T1.0.tar'
+
+    def setUp(self):
+        from utils import json2jobdef, run_receipt
+        self.j = json2jobdef
+        self.rr = run_receipt
+        self.root = _mkdtemp()
+        self.cwd = os.getcwd()
+        self.addCleanup(os.chdir, self.cwd)
+        self.order = []
+        self.calls = {}
+
+    def _config(self, **over):
+        c = {'desc': 'CeEndpoint', 'dsconf': 'T1', 'owner': 'alice',
+             'fcl': 'x.fcl', 'njobs': 3, 'events': 10, 'run': 1,
+             'inloc': 'tape', 'outloc': {'*.art': 'tape'},
+             'simjob_setup': '/cvmfs/x/setup.sh'}
+        c.update(over)
+        return c
+
+    def _entry(self, config):
+        return {'tarball': self.CNF, 'njobs': config['njobs'], 'inloc': 'tape',
+                'outputs': [{'dataset': pat, 'location': loc}
+                            for pat, loc in config['outloc'].items()]}
+
+    def _run(self, config, in_sam=False, preflight_raises=None,
+             submit_raises=None, user='alice', push_registers=True):
+        result = {'status': 'submitted', 'cluster_id': '42',
+                  'jobsub_id': '42.0@jobsub01.fnal.gov',
+                  'tarball': self.CNF, 'njobs': config.get('njobs')}
+
+        def build(cfg, **kw):
+            self.order.append('build')
+            self.calls['build_kw'] = kw
+
+        def preflight(entry, resources=None):
+            self.order.append('preflight_entry')
+            if preflight_raises:
+                raise preflight_raises
+            return dict(entry)
+
+        def pushout(name, owner):
+            self.order.append('_pushout_to_sam')
+            self.calls['pushed'] = (name, owner)
+            self.pushed = push_registers
+
+        def locate(name):
+            self.calls.setdefault('located', []).append(name)
+            if in_sam or getattr(self, 'pushed', False):
+                return 'enstore:/pnfs/mu2e/scratch/x'
+            return ''
+
+        def submit(entry, idx, options):
+            self.order.append('submit')
+            self.calls['options'] = options
+            if submit_raises:
+                raise submit_raises
+            return result
+
+        with patch.object(self.j, 'build_jobdesc', side_effect=self._entry), \
+             patch.object(self.j, 'resolve_prodtools_dir',
+                          return_value=FAKE_PRODTOOLS_DIR), \
+             patch.object(self.j, 'prodtools_entry_keys',
+                          return_value={'prodtools_dir': FAKE_PRODTOOLS_DIR}), \
+             patch.object(self.j, 'locate_file', side_effect=locate), \
+             patch.object(self.j, '_pushout_to_sam', side_effect=pushout), \
+             patch('utils.submit.preflight_entry', side_effect=preflight), \
+             patch.object(self.j.account, 'current_account', return_value=user):
+            return self.j.submit_once(config, json_path='/j.json',
+                                      root=self.root, build=build,
+                                      submit=submit, to_tape=True)
+
+    def test_to_tape_flag_requires_once(self):
+        with self.assertRaises(SystemExit) as ctx:
+            self.j.main(['--json', '/nope.json', '--desc', 'a',
+                         '--dsconf', 'b', '--to-tape'])
+        self.assertIn('--to-tape requires --once', str(ctx.exception))
+
+    def test_to_tape_excludes_local(self):
+        with self.assertRaises(SystemExit) as ctx:
+            self.j.main(['--json', '/nope.json', '--desc', 'a',
+                         '--dsconf', 'b', '--once', '--local', '--to-tape'])
+        self.assertIn('--local', str(ctx.exception))
+        self.assertIn('--to-tape', str(ctx.exception))
+
+    def test_to_tape_flag_reaches_submit_once(self):
+        with patch.object(self.j, 'load_json', return_value=[{}]), \
+             patch.object(self.j, 'find_json_entry', return_value={}), \
+             patch.object(self.j, 'submit_once',
+                          side_effect=RuntimeError('reached')) as once:
+            with self.assertRaises(RuntimeError):
+                self.j.main(['--json', '/j.json', '--desc', 'a',
+                             '--dsconf', 'b', '--once', '--to-tape'])
+        self.assertTrue(once.call_args.kwargs['to_tape'])
+
+    def test_to_tape_accepts_tape(self):
+        receipt = self._run(self._config(outloc={'*.art': 'tape',
+                                                 '*.root': 'tape'}))
+        self.assertEqual(receipt['state'], 'submitted')
+        opts = self.calls['options']
+        self.assertIsNone(opts.ledger_db)
+        self.assertTrue(opts.declared_untracked)
+        self.assertFalse(self.calls['build_kw'].get('pushout'))
+        self.assertFalse(self.calls['build_kw'].get('enqueue'))
+
+    def test_to_tape_refuses_other_locations(self):
+        for loc in ('outstage', 'scratch', 'disk'):
+            with self.subTest(loc=loc):
+                self.order.clear()
+                with self.assertRaises(SystemExit) as ctx:
+                    self._run(self._config(outloc={'*.art': 'tape',
+                                                   '*.root': loc}))
+                self.assertIn('*.root', str(ctx.exception))
+                self.assertIn('tape', str(ctx.exception))
+                self.assertEqual(self.order, [])
+                self.assertEqual(os.listdir(self.root), [])
+
+    def test_to_tape_refuses_cnf_already_in_sam(self):
+        with self.assertRaises(SystemExit) as ctx:
+            self._run(self._config(), in_sam=True)
+        self.assertIn(self.CNF, str(ctx.exception))
+        self.assertIn('never reused', str(ctx.exception))
+        self.assertEqual(self.order, [])
+        self.assertEqual(os.listdir(self.root), [])
+
+    def test_to_tape_pushes_cnf_after_input_check_before_submit(self):
+        self._run(self._config())
+        self.assertEqual(self.order,
+                         ['build', 'preflight_entry', '_pushout_to_sam', 'submit'])
+        self.assertEqual(self.calls['pushed'], (self.CNF, 'alice'))
+
+    def test_to_tape_input_check_failure_pushes_nothing(self):
+        with self.assertRaises(SystemExit):
+            self._run(self._config(),
+                      preflight_raises=SystemExit('input pre-flight FAILED'))
+        self.assertEqual(self.order, ['build', 'preflight_entry'])
+        got = self.rr.read(self.root, 'cnf.alice.CeEndpoint.T1.0')
+        self.assertEqual(got['state'], 'failed')
+        self.assertNotIn('declared', got)
+
+    def test_to_tape_push_that_registers_nothing_fails_loudly(self):
+        # _pushout_to_sam skips quietly when the local cnf is missing; the
+        # worker would then fail every job on its parent declaration.
+        with self.assertRaises(SystemExit) as ctx:
+            self._run(self._config(), push_registers=False)
+        self.assertIn('not in SAM', str(ctx.exception))
+        self.assertNotIn('submit', self.order)
+        got = self.rr.read(self.root, 'cnf.alice.CeEndpoint.T1.0')
+        self.assertEqual(got['state'], 'failed')
+
+    def test_to_tape_receipt_records_declared(self):
+        receipt = self._run(self._config())
+        self.assertIs(receipt['declared'], True)
+        self.assertIsNone(receipt['outstage'])
+        self.assertEqual(receipt['cluster_id'], '42')
+
+    def test_to_tape_still_refuses_mu2epro_and_owner_mu2e(self):
+        for user, owner in (('mu2epro', 'alice'), ('alice', 'mu2e')):
+            with self.subTest(user=user, owner=owner):
+                with self.assertRaises(SystemExit) as ctx:
+                    self._run(self._config(owner=owner), user=user)
+                self.assertIn('personal runs only', str(ctx.exception))
+
+    def test_once_without_to_tape_unchanged(self):
+        with patch.object(self.j.account, 'current_account', return_value='alice'):
+            with self.assertRaises(SystemExit) as ctx:
+                self.j.submit_once(self._config(), root=self.root,
+                                   build=lambda *a, **k: None,
+                                   submit=lambda *a, **k: None)
+        self.assertIn('needs every output on outstage', str(ctx.exception))
+
+
+class TestCheckTrackingDeclaredUntracked(unittest.TestCase):
+    """submit._check_tracking: `declared_untracked` is the one exception to
+    "declared if and only if ledger-tracked" -- a personal --once --to-tape
+    run, every output declared, no ledger, never production."""
+
+    def _entry(self, *locs, tarball='cnf.alice.D.C.0.tar'):
+        return {'tarball': tarball,
+                'outputs': [{'dataset': f'*.{i}', 'location': loc}
+                            for i, loc in enumerate(locs)]}
+
+    def _check(self, entry, user='alice', **opts):
+        from utils import submit
+        options = submit.SubmitOptions(ledger_db=opts.pop('ledger_db', None), **opts)
+        with patch.object(submit.account, 'current_account', return_value=user):
+            submit._check_tracking(entry, options)
+
+    def test_check_tracking_declared_untracked(self):
+        self._check(self._entry('tape', 'tape'), declared_untracked=True)
+        with self.assertRaisesRegex(ValueError, 'every output goes to outstage'):
+            self._check(self._entry('tape'))
+        with self.assertRaisesRegex(ValueError, 'outstage'):
+            self._check(self._entry('outstage', 'tape'), declared_untracked=True)
+
+    def test_declared_untracked_is_never_production(self):
+        with self.assertRaisesRegex(ValueError, 'mu2epro'):
+            self._check(self._entry('tape'), user='mu2epro', declared_untracked=True)
+        with self.assertRaisesRegex(ValueError, 'mu2e'):
+            self._check(self._entry('tape', tarball='cnf.mu2e.D.C.0.tar'),
+                        declared_untracked=True)
+
+    def test_declared_untracked_with_a_ledger_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'declared_untracked'):
+            self._check(self._entry('tape'), ledger_db='/x.db',
+                        declared_untracked=True)
+
+    def test_default_is_false(self):
+        from utils.submit import SubmitOptions
+        self.assertFalse(SubmitOptions(ledger_db=None).declared_untracked)
+
+
 class TestOutstageForMatchesTheSubmitCommand(unittest.TestCase):
     def test_receipt_path_equals_what_the_jobs_are_told(self):
         from utils import jobsub_argv

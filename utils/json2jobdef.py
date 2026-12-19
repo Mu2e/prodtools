@@ -903,6 +903,13 @@ def main(argv=None):
                         'write a receipt. Nothing reaches SAM, no ledger, '
                         'no recovery; every outloc must be "outstage"; '
                         'never as mu2epro. Excludes --prod/--enqueue.')
+    p.add_argument('--to-tape', action='store_true',
+                   help='With --once: every outloc must be "tape" instead '
+                        'of "outstage". The cnf is pushed to SAM after the '
+                        'input check, and the outputs (and their logs, on '
+                        'scratch) are declared with it as parent. Still no '
+                        'ledger and no recovery; a failed run is rerun under '
+                        'a new desc or dsconf. Excludes --local.')
     p.add_argument('--local', action='store_true',
                    help='With --once: run the jobs on THIS node with '
                         'runlocal instead of submitting them. Returns once '
@@ -949,6 +956,11 @@ def main(argv=None):
 
     if args.local and not args.once:
         sys.exit("json2jobdef: --local requires --once")
+    if args.to_tape and not args.once:
+        sys.exit("json2jobdef: --to-tape requires --once")
+    if args.to_tape and args.local:
+        sys.exit("json2jobdef: --to-tape excludes --local: a local run's "
+                 "outputs stay in its run directory, never on tape")
     if args.site is not None and not args.local:
         sys.exit("json2jobdef: --site requires --local (it says where "
                  "runlocal runs)")
@@ -1004,7 +1016,7 @@ def main(argv=None):
             receipt = submit_once(config, json_path=args.json,
                                   prodtools_dir=args.prodtools_dir,
                                   local=args.local, parallel=args.parallel,
-                                  site=args.site)
+                                  site=args.site, to_tape=args.to_tape)
             from utils import run_receipt
             print(json.dumps({k: v for k, v in receipt.items()
                               if k != 'entry'}, indent=2))
@@ -1032,7 +1044,7 @@ ONCE_MAX_JOBS = 10000   # one `jobsub_submit -N` takes no more
 
 def submit_once(config, *, json_path=None, prodtools_dir=None, root=None,
                 build=None, submit=None, local=False, parallel=None,
-                launch=None, site=None, hub=None):
+                launch=None, site=None, hub=None, to_tape=False):
     """`--once`: build the cnf locally, submit every job in one go to
     outstage, and leave a receipt (utils/run_receipt). Returns the receipt.
 
@@ -1046,6 +1058,14 @@ def submit_once(config, *, json_path=None, prodtools_dir=None, root=None,
     (_start_local), instead of one jobsub_submit. One entry shape serves
     both executors, and a desc+dsconf pair is used once across them.
 
+    `to_tape` (`--once --to-tape`): every outloc must be tape instead.
+    After the build, the enqueue checks (submit.preflight_entry, input
+    check included) run on the local cnf, then the cnf is pushed to SAM,
+    then the jobs are submitted: the worker declares each output with the
+    cnf as its parent, and its log on scratch. Still no ledger and no
+    recovery (SubmitOptions.declared_untracked). A cnf name SAM already
+    has is refused before anything is reserved: names are never reused.
+
     Every refusal that can be made from the entry alone is made before
     anything exists on disk. `build`, `submit` and `launch` (runlocal's
     Popen) are seams for the tests.
@@ -1053,6 +1073,7 @@ def submit_once(config, *, json_path=None, prodtools_dir=None, root=None,
     from utils import run_receipt
     from utils import jobsub_argv
     from utils.submit import SubmitOptions, submit_entry
+    from utils import submit as submit_module
 
     build = build or process_single_entry
     submit = submit or submit_entry
@@ -1066,13 +1087,26 @@ def submit_once(config, *, json_path=None, prodtools_dir=None, root=None,
         validate_outloc(config.get('outloc'))
     except ValueError as exc:
         sys.exit(f"json2jobdef: {exc}")
-    declared = {pat: loc for pat, loc in config['outloc'].items()
-                if loc != OUTSTAGE_LOCATION}
-    if declared:
-        sys.exit(f"json2jobdef: --once needs every output on outstage, but "
-                 f"outloc sends {declared} to a declared location. Change "
-                 f"those outloc values to \"outstage\" in the entry "
-                 f"(--once never rewrites it), or use --prod --enqueue.")
+    if to_tape:
+        if local:
+            sys.exit("json2jobdef: --to-tape excludes --local")
+        elsewhere = {pat: loc for pat, loc in config['outloc'].items()
+                     if loc != 'tape'}
+        if elsewhere:
+            sys.exit(f"json2jobdef: --once --to-tape needs every output on "
+                     f"tape, but outloc sends {elsewhere} elsewhere. A user "
+                     f"cannot push to disk (no /mu2e/persistent/datasets "
+                     f"scope); scratch and outstage outputs go in a plain "
+                     f"--once run.")
+    else:
+        declared = {pat: loc for pat, loc in config['outloc'].items()
+                    if loc != OUTSTAGE_LOCATION}
+        if declared:
+            sys.exit(f"json2jobdef: --once needs every output on outstage, but "
+                     f"outloc sends {declared} to a declared location. Change "
+                     f"those outloc values to \"outstage\" in the entry "
+                     f"(--once never rewrites it), or use --once --to-tape "
+                     f"(all tape) or --prod --enqueue.")
     if isinstance(config.get('njobs'), int) and config['njobs'] > ONCE_MAX_JOBS:
         sys.exit(f"json2jobdef: --once submits everything in one "
                  f"jobsub_submit, which takes at most {ONCE_MAX_JOBS} jobs; "
@@ -1109,7 +1143,13 @@ def submit_once(config, *, json_path=None, prodtools_dir=None, root=None,
     if site == 'eaf':
         _refuse_for_eaf(config, root or run_receipt.runs_root(user))
 
-    name = run_receipt.run_name(get_parfile_name(config))
+    parfile = get_parfile_name(config)
+    if to_tape and locate_file(parfile):
+        sys.exit(f"json2jobdef: SAM already has {parfile}, and a cnf name is "
+                 f"never reused: the stale SAM copy is what the jobs would "
+                 f"name as their parent. Use a new desc or dsconf.")
+
+    name = run_receipt.run_name(parfile)
     try:
         run_dir = run_receipt.reserve(root or run_receipt.runs_root(user),
                                       name, dict(config), state='building')
@@ -1136,11 +1176,22 @@ def submit_once(config, *, json_path=None, prodtools_dir=None, root=None,
         if local:
             return _start_local(run_dir, entry, njobs, parallel=parallel,
                                 launch=launch)
+        if to_tape:
+            # Nothing reaches SAM before the input check has passed.
+            submit_module.preflight_entry(entry)
+            _pushout_to_sam(parfile, config['owner'])
+            # _pushout_to_sam skips quietly when the local cnf is missing,
+            # and every job would then fail declaring its parent.
+            if not locate_file(parfile):
+                raise RuntimeError(f"{parfile} is not in SAM after the push; "
+                                   f"refusing to submit")
+            run_receipt.update(run_dir, declared=True)
         # 'submitting' only from here: the one state that means "the grid
         # may have accepted a cluster this receipt does not name".
         run_receipt.update(run_dir, state='submitting', entry=entry)
         result = submit(entry, 0, SubmitOptions(
-            ledger_db=None, origin=_provenance(json_path, config)))
+            ledger_db=None, declared_untracked=to_tape,
+            origin=_provenance(json_path, config)))
     except (SystemExit, Exception) as exc:
         fail(exc)
         if isinstance(exc, SystemExit):
@@ -1152,7 +1203,8 @@ def submit_once(config, *, json_path=None, prodtools_dir=None, root=None,
     return run_receipt.update(
         run_dir, state='submitted', cluster_id=result['cluster_id'],
         jobid=result.get('jobsub_id'), njobs=result.get('njobs', njobs),
-        outstage=jobsub_argv.outstage_for(entry['tarball'], user),
+        outstage=(None if to_tape
+                  else jobsub_argv.outstage_for(entry['tarball'], user)),
         prodtools_dir=entry.get('prodtools_dir'),
         submitted_utc=run_receipt._now())
 

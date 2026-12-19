@@ -64,9 +64,14 @@ class SubmitOptions(NamedTuple):
     `ledger_db` is None for a one-shot outstage run (json2jobdef --once)
     and ONLY for one: see _check_tracking. It has no default on purpose,
     so no caller gets an untracked submission by leaving it out.
+
+    `declared_untracked` is the single exception, `json2jobdef --once
+    --to-tape`: a personal run whose outputs are all declared (to tape)
+    with no ledger. Only valid with ledger_db None; never production.
     """
     ledger_db: Optional[str]
     dry_run: bool = False
+    declared_untracked: bool = False
     first: Optional[int] = None
     num: Optional[int] = None
     indices: Optional[list] = None
@@ -424,6 +429,9 @@ def _check_tracking(entry, options):
     """
     locations = [o.get('location') for o in entry.get('outputs') or []]
     n_outstage = sum(1 for loc in locations if loc == OUTSTAGE_LOCATION)
+    if options.declared_untracked:
+        _check_declared_untracked(entry, options, locations, n_outstage)
+        return
     if options.ledger_db is None:
         if not locations or n_outstage != len(locations):
             raise ValueError(
@@ -437,6 +445,27 @@ def _check_tracking(entry, options):
             f"outputs ({locations}). Nothing of an outstage run is "
             f"declared, so the ledger could never verify it; submit it "
             f"once with `json2jobdef --once`.")
+
+
+def _check_declared_untracked(entry, options, locations, n_outstage):
+    """`json2jobdef --once --to-tape`: every output declared, no ledger,
+    a personal account. Nothing verifies or recovers such a run, which is
+    acceptable for a user's own files and never for production's."""
+    if options.ledger_db is not None:
+        raise ValueError(
+            "submit: declared_untracked means no ledger, but a ledger was "
+            "given; a ledger-tracked submission needs no exception.")
+    if not locations or n_outstage:
+        raise ValueError(
+            f"submit: a declared run with no ledger (--once --to-tape) "
+            f"declares every output, but this entry's output locations are "
+            f"{locations}; outstage outputs go in a plain --once run.")
+    owner = os.path.basename(tarball_of(entry)).split('.')[1]
+    if account.current_account() == 'mu2epro' or owner == 'mu2e':
+        raise ValueError(
+            "submit: mu2epro and owner mu2e never submit without a ledger: "
+            "production outputs are ledger-tracked, always "
+            "(json2jobdef --prod --enqueue).")
 
 
 def preflight_entry(entry, resources=None):
