@@ -9046,7 +9046,7 @@ class TestCheckTape(unittest.TestCase):
             self.DS, [self.F1, self.F2],
             locality=lambda loc, fs: {self.F1: "ONLINE",
                                       self.F2: "ONLINE_AND_NEARLINE"},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         self.assertEqual(probs, [])
 
     def test_nearline_blocks_with_prestage_hint(self):
@@ -9054,7 +9054,7 @@ class TestCheckTape(unittest.TestCase):
         probs = check_tape(
             self.DS, [self.F1],
             locality=lambda loc, fs: {self.F1: "NEARLINE"},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         self.assertEqual(len(probs), 1)
         self.assertEqual(probs[0].kind, "nearline")
         self.assertIn("/prestage", probs[0].detail)
@@ -9066,7 +9066,7 @@ class TestCheckTape(unittest.TestCase):
             seen["loc"] = mdh_loc
             return {self.F1: "ONLINE"}
         probs = check_tape(self.DS, [self.F1], locality=loc,
-                           dataset_location=lambda ds: "dcache")
+                           dataset_location=lambda ds, **kw: "dcache")
         self.assertEqual(probs, [])
         self.assertEqual(seen["loc"], "disk")
 
@@ -9077,7 +9077,7 @@ class TestCheckTape(unittest.TestCase):
             seen["loc"] = mdh_loc
             return {self.F1: "ONLINE"}
         check_tape(self.DS, [self.F1], locality=loc,
-                   dataset_location=lambda ds: "enstore")
+                   dataset_location=lambda ds, **kw: "enstore")
         self.assertEqual(seen["loc"], "tape")
 
     def test_missing_reported(self):
@@ -9085,7 +9085,7 @@ class TestCheckTape(unittest.TestCase):
         probs = check_tape(
             self.DS, [self.F1],
             locality=lambda loc, fs: {self.F1: "MISSING"},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         self.assertEqual(probs[0].kind, "missing")
 
     def test_unknown_storage_location_fails_closed(self):
@@ -9093,7 +9093,7 @@ class TestCheckTape(unittest.TestCase):
         probs = check_tape(
             self.DS, [self.F1],
             locality=lambda loc, fs: {self.F1: "ONLINE"},
-            dataset_location=lambda ds: "N/A")
+            dataset_location=lambda ds, **kw: "N/A")
         self.assertEqual(len(probs), 1)
         self.assertEqual(probs[0].kind, "query_error")
 
@@ -9102,8 +9102,34 @@ class TestCheckTape(unittest.TestCase):
         probs = check_tape(
             self.DS, [self.F1],
             locality=lambda loc, fs: {self.F1: "ERROR"},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         self.assertEqual(probs[0].kind, "query_error")
+
+    def test_check_tape_locates_by_first_input_file(self):
+        # A user dataset with files but no SAM definition: the location
+        # must come from the cnf's own first input file, never from
+        # first_file_in_definition (which finds nothing and reads 'N/A').
+        from utils.check_inputs import check_tape
+        calls = []
+        def fake(ds, **kw):
+            calls.append((ds, kw))
+            return "enstore"
+        probs = check_tape(
+            'dts.u.X.y.art',
+            ['dts.u.X.y.001430_00000000.art', 'dts.u.X.y.001430_00000001.art'],
+            locality=lambda loc, fs: {f: 'ONLINE_AND_NEARLINE' for f in fs},
+            dataset_location=fake)
+        self.assertEqual(probs, [])
+        self.assertEqual(
+            calls,
+            [('dts.u.X.y.art', {'first_file': 'dts.u.X.y.001430_00000000.art'})])
+
+    def test_check_tape_with_no_files_looks_nothing_up(self):
+        from utils.check_inputs import check_tape
+        def boom(*a, **k):
+            raise AssertionError("no files: nothing to locate")
+        self.assertEqual(
+            check_tape(self.DS, [], locality=boom, dataset_location=boom), [])
 
 
 class TestDefaultLocalityParsing(unittest.TestCase):
@@ -9383,7 +9409,7 @@ class TestCheckInputs(unittest.TestCase):
             sam_sizes=lambda ds: {self.PILE: 100},
             disk_size=lambda p: 100,
             locality=lambda loc, fs: {f: "ONLINE" for f in fs},
-            dataset_location=lambda ds: "dcache")
+            dataset_location=lambda ds, **kw: "dcache")
         os.unlink(tar)
         self.assertTrue(ok)
         self.assertEqual(probs, [])
@@ -9399,7 +9425,7 @@ class TestCheckInputs(unittest.TestCase):
             tar, "resilient",
             sam_sizes=lambda ds: {self.PILE: 100},
             disk_size=lambda p: 1048576,      # truncated pileup
-            locality=loc, dataset_location=lambda ds: "dcache")
+            locality=loc, dataset_location=lambda ds, **kw: "dcache")
         os.unlink(tar)
         self.assertFalse(ok)
         self.assertEqual([p.kind for p in probs], ["truncated"])
@@ -9414,7 +9440,7 @@ class TestCheckInputs(unittest.TestCase):
             sam_sizes=lambda ds: {self.PILE: 100},
             disk_size=lambda p: 100,
             locality=lambda loc, fs: {f: "NEARLINE" for f in fs},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         os.unlink(tar)
         self.assertFalse(ok)
         self.assertEqual([p.kind for p in probs], ["nearline"])
@@ -9431,7 +9457,7 @@ class TestCheckInputs(unittest.TestCase):
             tar, "resilient",
             sam_sizes=lambda ds: {self.PILE: 100},
             disk_size=lambda p: None,          # purged from resilient
-            locality=loc, dataset_location=lambda ds: "enstore")
+            locality=loc, dataset_location=lambda ds, **kw: "enstore")
         os.unlink(tar)
         self.assertFalse(ok)
         self.assertEqual([p.kind for p in probs], ["missing"])
@@ -9445,7 +9471,7 @@ class TestCheckInputs(unittest.TestCase):
             sam_sizes=lambda ds: {},
             disk_size=lambda p: None,
             locality=lambda loc, fs: {f: "ONLINE" for f in fs},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         os.unlink(tar)
         self.assertTrue(ok)
 
@@ -9458,7 +9484,7 @@ class TestCheckInputs(unittest.TestCase):
             sam_sizes=lambda ds: {},
             disk_size=lambda p: None,
             locality=lambda loc, fs: {f: "NEARLINE" for f in fs},
-            dataset_location=lambda ds: "enstore")
+            dataset_location=lambda ds, **kw: "enstore")
         os.unlink(tar)
         self.assertFalse(ok)
         self.assertEqual([p.kind for p in probs], ["nearline"])
@@ -9554,7 +9580,7 @@ class TestCheckDirInloc(unittest.TestCase):
         ok, probs = check_inputs(tar, "tape",
                                  sam_sizes=lambda ds: {},
                                  locality=loc,
-                                 dataset_location=lambda ds: "enstore")
+                                 dataset_location=lambda ds, **kw: "enstore")
         os.unlink(tar)
         self.assertTrue(ok)
         self.assertTrue(seen["called"])
@@ -21448,7 +21474,7 @@ class TestLocalityAuthFailureIsNotMissing(unittest.TestCase):
             'sim.mu2e.X.Y.art', [self.F],
             locality=lambda loc, files: {
                 self.F: 'ERROR: Error checking if token is valid'},
-            dataset_location=lambda ds: 'enstore')
+            dataset_location=lambda ds, **kw: 'enstore')
         self.assertEqual([p.kind for p in probs], ['query_error'])
         self.assertIn('token is valid', probs[0].detail)
         self.assertIn('klist', probs[0].detail)
