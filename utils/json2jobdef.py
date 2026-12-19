@@ -290,9 +290,7 @@ def _ordered_files(spec, query, exclude_files=None):
     """All matching files in SAM order, or, when `offset` or `max_nfiles` is
     set, the sorted list from `offset` capped at `max_nfiles`; minus
     `exclude_files`. A `match` glob filters the list first."""
-    files = list_files(query)
-    if spec.match is not None:
-        files = _matching(spec, files, query)
+    files = _matching(spec, list_files(query), query)
     if spec.offset or spec.max_nfiles is not None:
         matched = len(files)
         stop = None if spec.max_nfiles is None else spec.offset + spec.max_nfiles
@@ -1073,8 +1071,7 @@ def submit_once(config, *, json_path=None, prodtools_dir=None, root=None,
     """
     from utils import run_receipt
     from utils import jobsub_argv
-    from utils.submit import SubmitOptions, submit_entry
-    from utils import submit as submit_module
+    from utils.submit import SubmitOptions, preflight_entry, submit_entry
 
     build = build or process_single_entry
     submit = submit or submit_entry
@@ -1099,6 +1096,16 @@ def submit_once(config, *, json_path=None, prodtools_dir=None, root=None,
                      f"cannot push to disk (no /mu2e/persistent/datasets "
                      f"scope); scratch and outstage outputs go in a plain "
                      f"--once run.")
+        try:
+            firstjob = firstjob_of(config)
+        except ValueError as exc:
+            sys.exit(f"json2jobdef: {exc}")
+        if firstjob:
+            sys.exit(f"json2jobdef: --once --to-tape runs cnf indices "
+                     f"0..njobs-1, but this entry has firstjob={firstjob}: "
+                     f"run_status reports a --once run from index 0, so it "
+                     f"would list the wrong tape paths and no logs. Drop "
+                     f"firstjob from the entry.")
     else:
         declared = {pat: loc for pat, loc in config['outloc'].items()
                     if loc != OUTSTAGE_LOCATION}
@@ -1158,7 +1165,14 @@ def submit_once(config, *, json_path=None, prodtools_dir=None, root=None,
         sys.exit(f"json2jobdef: {exc}")
 
     def fail(exc):
-        return run_receipt.update(run_dir, state='failed', error=str(exc))
+        error = str(exc)
+        if isinstance(exc, SystemExit) and not isinstance(exc.code, str):
+            # sys.exit(<int>) carries no text: "2" alone would tell
+            # run_status nothing.
+            error = (f"exit code {exc.code}; the reason was printed by the "
+                     f"command, not recorded here (a failed input check "
+                     f"prints its report and exits 2)")
+        return run_receipt.update(run_dir, state='failed', error=error)
 
     try:
         os.chdir(run_dir)               # the cnf is built into the cwd
@@ -1179,7 +1193,7 @@ def submit_once(config, *, json_path=None, prodtools_dir=None, root=None,
                                 launch=launch)
         if to_tape:
             # Nothing reaches SAM before the input check has passed.
-            submit_module.preflight_entry(entry)
+            preflight_entry(entry)
             _pushout_to_sam(parfile, config['owner'])
             # _pushout_to_sam skips quietly when the local cnf is missing,
             # and every job would then fail declaring its parent.

@@ -433,7 +433,8 @@ reading the code:
   outputs on tape with the cnf as parent and the logs on scratch. Still
   no ledger and no recovery; a cnf name SAM already has is refused, so a
   failed run is rerun under a new desc or dsconf. `--to-tape` requires
-  `--once` and excludes `--local`. `run_status` reports such a run's
+  `--once`, excludes `--local` and refuses an entry with `firstjob`
+  (run_status reports a --once run from cnf index 0). `run_status` reports such a run's
   outputs at their tape paths and, under `logs`, each job's log, found in
   SAM (pushOutput stamps every log name with its run time).
   `--local --site eaf` (MCP `run_local(site="eaf")`) runs that runlocal

@@ -21334,13 +21334,31 @@ class TestJson2jobdefOnceToTape(unittest.TestCase):
         self.assertEqual(self.calls['pushed'], (self.CNF, 'alice'))
 
     def test_to_tape_input_check_failure_pushes_nothing(self):
-        with self.assertRaises(SystemExit):
-            self._run(self._config(),
-                      preflight_raises=SystemExit('input pre-flight FAILED'))
+        # The real input check prints its report and exits 2, with no text.
+        with self.assertRaises(SystemExit) as ctx:
+            self._run(self._config(), preflight_raises=SystemExit(2))
+        self.assertEqual(ctx.exception.code, 2)
         self.assertEqual(self.order, ['build', 'preflight_entry'])
         got = self.rr.read(self.root, 'cnf.alice.CeEndpoint.T1.0')
         self.assertEqual(got['state'], 'failed')
         self.assertNotIn('declared', got)
+
+    def test_to_tape_failure_with_a_bare_exit_code_records_readable_error(self):
+        # "2" alone would tell run_status nothing about why the run failed.
+        with self.assertRaises(SystemExit):
+            self._run(self._config(), preflight_raises=SystemExit(2))
+        error = self.rr.read(self.root, 'cnf.alice.CeEndpoint.T1.0')['error']
+        self.assertIn('exit code 2', error)
+        self.assertIn('input check', error)
+
+    def test_to_tape_refuses_firstjob(self):
+        # run_status reports a --once run from cnf index 0; a window would
+        # list the wrong tape paths and no logs.
+        with self.assertRaises(SystemExit) as ctx:
+            self._run(self._config(firstjob=5))
+        self.assertIn('firstjob=5', str(ctx.exception))
+        self.assertEqual(self.order, [])
+        self.assertEqual(os.listdir(self.root), [])
 
     def test_to_tape_push_that_registers_nothing_fails_loudly(self):
         # _pushout_to_sam skips quietly when the local cnf is missing; the

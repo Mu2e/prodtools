@@ -322,8 +322,9 @@ instead of `"outstage"` (disk is refused: a user token cannot write
 cnf is pushed to SAM; the worker then declares each output on tape with
 the cnf as its parent, and each log on scratch. There is still no ledger
 and no recovery. A cnf name SAM already has is refused, so a failed run
-is rerun under a new `desc` or `dsconf`. `--to-tape` requires `--once`
-and excludes `--local`; the write MCP tool takes it as
+is rerun under a new `desc` or `dsconf`. `--to-tape` requires `--once`,
+excludes `--local` and refuses an entry with `firstjob` (`run_status`
+reports a `--once` run from cnf index 0); the write MCP tool takes it as
 `submit_once(..., to_tape=true)`.
 
 ```bash

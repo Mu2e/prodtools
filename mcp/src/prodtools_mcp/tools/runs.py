@@ -166,11 +166,12 @@ def _declared_logs(cnf, njobs, log_names_fn, all_outputs=False):
     listed too. A failed listing is `unknown` with no paths, never an
     empty set: the logs may well be there."""
     from utils import jobwait
+    dataset = jobwait.log_dataset(cnf)
     try:
-        names = log_names_fn(jobwait.log_dataset(cnf))
+        names = log_names_fn(dataset)
     except Exception as e:
         return {'state': 'unknown',
-                'reason': f'listing {jobwait.log_dataset(cnf)} failed: {e}'}
+                'reason': f'listing {dataset} failed: {e}'}
     paths = jobwait.log_paths(names, cnf, range(njobs))
     block = {'state': 'known', 'paths': paths}
     if not all_outputs and len(paths) > INDEX_CAP:

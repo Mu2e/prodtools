@@ -460,7 +460,7 @@ def _check_declared_untracked(entry, options, locations, n_outstage):
             f"submit: a declared run with no ledger (--once --to-tape) "
             f"declares every output, but this entry's output locations are "
             f"{locations}; outstage outputs go in a plain --once run.")
-    owner = os.path.basename(tarball_of(entry)).split('.')[1]
+    owner = Mu2eName(os.path.basename(tarball_of(entry))).owner
     if account.current_account() == 'mu2epro' or owner == 'mu2e':
         raise ValueError(
             "submit: mu2epro and owner mu2e never submit without a ledger: "
