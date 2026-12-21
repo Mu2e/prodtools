@@ -265,6 +265,12 @@ A per-study FCL that no Musing or code tarball carries is embedded with
 self-contained file (e.g. `fhicl-dump` output), whose content replaces
 the `#include` of the base. `fcl_overrides` still follow it.
 
+An entry that reads art files (RootInput) may cap each job with
+`"events": N` (`--events-per-job`), which sets `source.maxEvents`, e.g.
+to run over part of a file. A cap written in the FCL does not work:
+without `events` the job gets `source.maxEvents: 2147483647` appended
+after the FCL.
+
 A local text file chunked per job, with globally unique event numbers
 across the chunks (`chunk_lines` + `event_id_per_index`, evaluated as
 `offset + index * step` for any integer-valued FCL key):

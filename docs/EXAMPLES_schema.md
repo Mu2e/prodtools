@@ -416,6 +416,10 @@ reading the code:
   absolute path to a local self-contained file, in place of its
   `#include`. Without it the base FCL is `#include`d (unexpanded) as
   always.
+- `events` on an entry whose FCL reads art files (RootInput): the
+  per-job `source.maxEvents` (`--events-per-job`). Without it such a job
+  gets `source.maxEvents: 2147483647`, appended after the FCL, so a cap
+  must go here rather than in the FCL.
 - `outloc` values accept `tape`, `disk`, `scratch`, `outstage`. The
   first three are pushOutput actions — each copies the file to its
   dataset path AND declares it to SAM. pushOutput has no

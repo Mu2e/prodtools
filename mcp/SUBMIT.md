@@ -141,6 +141,13 @@ file (for instance `fhicl-dump` output). Its content is written into the
 job's fcl, followed by the entry's `fcl_overrides` as usual. Without
 `fcl_embed`, `fcl` is `#include`d as always.
 
+To read only the first N events of each job's input art files (a
+RootInput source), give the
+entry `"events": N`: it becomes the job's `source.maxEvents`. Put the
+cap there, not in the fcl: an entry that reads art files without
+`events` gets `source.maxEvents: 2147483647` appended after its fcl,
+which overrides any cap written in the fcl itself.
+
 What you give up, all of it on purpose: no recovery of failed jobs (make
 a new run under a new `dsconf`), nothing findable through SAM, no
 campaign and no ticks, at most 10000 jobs, never as production. The
