@@ -290,7 +290,8 @@ def _validate_options_for_source_type(source_type: str, args_state: Dict) -> Non
         },
         'RootInput': {
             'required': ['inputs', 'merge_factor'],
-            'allowed': ['description', 'auto_description']
+            # events_per_job caps each job's source.maxEvents (a test run over part of a file)
+            'allowed': ['description', 'auto_description', 'events_per_job']
         },
         'FromCorsikaBinary': {
             'required': ['inputs', 'merge_factor'],

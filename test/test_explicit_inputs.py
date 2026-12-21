@@ -238,5 +238,21 @@ class TestFclEmbed(unittest.TestCase):
                 fcl_embed_requested(bad)
 
 
+class TestRootInputEventCap(unittest.TestCase):
+    """RootInput jobs accept --events-per-job: it caps source.maxEvents per job."""
+
+    def test_events_per_job_allowed_for_rootinput(self):
+        from utils import jobdef
+        jobdef._validate_options_for_source_type(
+            'RootInput', {'inputs_list': ['a.art'], 'merge_factor': 1, 'events_per_job': 2000,
+                          'run_number': None})
+
+    def test_run_number_still_refused_for_rootinput(self):
+        from utils import jobdef
+        with self.assertRaises(ValueError):
+            jobdef._validate_options_for_source_type(
+                'RootInput', {'inputs_list': ['a.art'], 'merge_factor': 1, 'run_number': 5})
+
+
 if __name__ == '__main__':
     unittest.main()
