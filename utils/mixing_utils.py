@@ -115,7 +115,8 @@ def build_pileup_args(config):
 
     write_fcl_template(config['fcl'],
                        _get_first_if_list(config.get('fcl_overrides', {})),
-                       pre_lines=pre_lines)
+                       pre_lines=pre_lines,
+                       **fcl_template_kwargs(config))
     return args
 
 def _job_type_for_config(job):

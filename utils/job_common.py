@@ -532,7 +532,8 @@ class Mu2eJobBase:
         sequencers = []
         for dataset, files in primary_inputs.items():
             for filename in files:
-                sequencers.append(Mu2eName.parse(filename).sequencer)
+                # basename: a dir: input may be an absolute path or URL
+                sequencers.append(Mu2eName.parse(os.path.basename(filename)).sequencer)
 
         if not sequencers:
             raise ValueError("Error: get_sequencer(): no sequencers found in input files")

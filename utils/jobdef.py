@@ -577,10 +577,11 @@ def get_output_dataset_names(config: Dict) -> List[str]:
     filenames, resolves placeholders, and derives SAM dataset names, e.g.
     ['mcs.mu2e.DIOtail0_60Mix1BB-KL.Run1Bah_best_v1_4-001.art'].
     """
-    from utils.prod_utils import write_fcl_template
+    from utils.prod_utils import fcl_template_kwargs, write_fcl_template
 
     fcl_path = config['fcl']
-    write_fcl_template(fcl_path, config.get('fcl_overrides', {}))
+    write_fcl_template(fcl_path, config.get('fcl_overrides', {}),
+                       **fcl_template_kwargs(config))
 
     template_path = 'template.fcl'
     datasets = []
