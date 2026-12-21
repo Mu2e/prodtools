@@ -408,7 +408,18 @@ reading the code:
   location. A `dir:` entry also keys `input_data` by bare file
   basenames rather than SAM dataset names (no SAM lookup happens), and
   a `dir:` resampler therefore computes no `MaxEventsToSkip` — the
-  base FCL's or the entry's own value stands.
+  base FCL's or the entry's own value stands. A `dir:` key may instead
+  be an absolute path (it must lie under the `dir:` path; rendered per
+  protocol like a basename, so under `/pnfs` it streams via xrootd) or
+  a URL (passed verbatim); sequencers come from the basename.
+- `fcl_embed` (bool, default false): embed the entry's `fcl`, an
+  absolute path to a local self-contained file, in place of its
+  `#include`. Without it the base FCL is `#include`d (unexpanded) as
+  always.
+- `events` on an entry whose FCL reads art files (RootInput): the
+  per-job `source.maxEvents` (`--events-per-job`). Without it such a job
+  gets `source.maxEvents: 2147483647`, appended after the FCL, so a cap
+  must go here rather than in the FCL.
 - `outloc` values accept `tape`, `disk`, `scratch`, `outstage`. The
   first three are pushOutput actions — each copies the file to its
   dataset path AND declares it to SAM. pushOutput has no

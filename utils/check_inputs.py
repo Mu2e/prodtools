@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from utils.jobquery import Mu2eJobPars
 from utils.job_common import Mu2eName, sha256_file
 from utils.jobdesc import code_of, dir_inloc_path, is_dir_inloc
+from utils.file_resolver import dir_input_path
 from utils.file_resolver import DISK_LOCS as _DISK_LOCS
 from utils.file_resolver import SAM_LOC_TO_MDH as _LOC_TO_MDH
 from utils.file_resolver import (resilient_path, infer_dataset_location,
@@ -167,10 +168,15 @@ def check_dir(files, dir_path, file_size):
     a query_error Problem instead of escaping the gate.
     """
     ordered = list(dict.fromkeys(files))    # dedup, preserve order
-    sizes = {}
+    # An explicit input (absolute path or dCache URL, see
+    # file_resolver.is_explicit_input) is checked at its own path; a URL
+    # with no /pnfs equivalent cannot be checked and fails closed.
+    paths = {f: dir_input_path(dir_path, f) for f in ordered}
+    sizes = {f: ValueError(f'no filesystem path for URL {f}')
+             for f, p in paths.items() if p is None}
     with ThreadPoolExecutor(max_workers=_LOCALITY_WORKERS) as pool:
-        futures = {pool.submit(file_size, os.path.join(dir_path, f)): f
-                   for f in ordered}
+        futures = {pool.submit(file_size, paths[f]): f
+                   for f in ordered if paths[f] is not None}
         for fut in as_completed(futures):
             f = futures[fut]
             try:
@@ -180,7 +186,7 @@ def check_dir(files, dir_path, file_size):
     problems = []
     for f in ordered:
         size = sizes[f]
-        path = os.path.join(dir_path, f)
+        path = paths[f] or f
         if isinstance(size, Exception):
             problems.append(Problem(dir_path, f, 'query_error',
                                     f'stat failed for {path}: {size}'))

@@ -245,6 +245,32 @@ no SAM lookup happens at all — so a `dir:` resampler computes no
 `MaxEventsToSkip` and whatever the base FCL (or the entry's own
 `fcl_overrides`) says stands.
 
+A `dir:` key may also name its file explicitly: an absolute path under
+the `dir:` path, or a URL (read as given). This gives an explicit file
+list that spans a dataset's hashed subdirectories, still without SAM;
+the sequencer comes from the basename:
+
+```json
+{
+  "inloc": "dir:/pnfs/",
+  "input_data": {
+    "/pnfs/mu2e/tape/phy-sim/dig/mu2e/<desc>/<dsconf>/art/3f/a1/dig.mu2e.<desc>.<dsconf>.001430_00000012.art": 1,
+    "/pnfs/mu2e/tape/phy-sim/dig/mu2e/<desc>/<dsconf>/art/0c/77/dig.mu2e.<desc>.<dsconf>.001430_00000013.art": 1
+  }
+}
+```
+
+A per-study FCL that no Musing or code tarball carries is embedded with
+`"fcl_embed": true`: `fcl` must then be an absolute path to a local,
+self-contained file (e.g. `fhicl-dump` output), whose content replaces
+the `#include` of the base. `fcl_overrides` still follow it.
+
+An entry that reads art files (RootInput) may cap each job with
+`"events": N` (`--events-per-job`), which sets `source.maxEvents`, e.g.
+to run over part of a file. A cap written in the FCL does not work:
+without `events` the job gets `source.maxEvents: 2147483647` appended
+after the FCL.
+
 A local text file chunked per job, with globally unique event numbers
 across the chunks (`chunk_lines` + `event_id_per_index`, evaluated as
 `offset + index * step` for any integer-valued FCL key):

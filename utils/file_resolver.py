@@ -272,6 +272,52 @@ def xroot_read_url(pnfs_path: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Explicit input names under a `dir:` inloc
+#
+# A `dir:` inloc normally lists bare basenames joined to its one directory.
+# An input may instead name its file explicitly, for a file list that spans
+# several directories (a dataset's files sit in hashed subdirectories, so one
+# directory cannot name a subset of it):
+#   - an absolute path ("/pnfs/mu2e/..."), which must lie under the dir:
+#     path, and is then rendered per proto like any dir: file (a dir: under
+#     /pnfs streams it via xrootd);
+#   - a URL ("root://...", "xroot://..."), passed through verbatim.
+# Only basenames ever parse as Mu2e names (sequencer, parents).
+# ---------------------------------------------------------------------------
+
+_PNFS_URL_RE = re.compile(r'^x?root://[^/]+/+pnfs/(?:fnal\.gov/usr/)?(.+)$')
+
+
+def is_url(name: str) -> bool:
+    """True for an input named by URL (scheme://...)."""
+    return '://' in name
+
+
+def is_explicit_input(name: str) -> bool:
+    """True for an input named by absolute path or URL, not by basename."""
+    return name.startswith('/') or is_url(name)
+
+
+def pnfs_path_of_url(url: str) -> Optional[str]:
+    """/pnfs path of a dCache xrootd URL (the inverse of xroot_read_url,
+    also accepting root:// and a /pnfs/mu2e/... form); None for any other
+    URL."""
+    m = _PNFS_URL_RE.match(url)
+    return f"/pnfs/{m.group(1)}" if m else None
+
+
+def dir_input_path(dir_path: str, name: str) -> Optional[str]:
+    """Filesystem path of a `dir:` input: a basename joined to dir_path, an
+    absolute path as is, a dCache URL as its /pnfs path; None for a URL
+    with no /pnfs equivalent."""
+    if is_url(name):
+        return pnfs_path_of_url(name)
+    if name.startswith('/'):
+        return name
+    return f"{dir_path.rstrip('/')}/{name}"
+
+
+# ---------------------------------------------------------------------------
 # SAM location records → physical paths
 # ---------------------------------------------------------------------------
 
@@ -504,9 +550,21 @@ class FileResolver:
             f"inloc '{self.inloc}' and from {', '.join(others)}")
 
     def locate(self, filename: str) -> str:
-        """Physical path for a file (no protocol formatting)."""
+        """Physical path for a file (no protocol formatting).
+
+        Under a `dir:` inloc an explicit name (absolute path or URL, see
+        is_explicit_input) is returned as is; an absolute path must lie
+        under the dir: path."""
         if is_dir_inloc(self.inloc):
             local_dir = dir_inloc_path(self.inloc).rstrip('/')
+            if is_url(filename):
+                return filename
+            if filename.startswith('/'):
+                if not filename.startswith(local_dir + '/'):
+                    raise ValueError(
+                        f"input {filename} is not under the inloc "
+                        f"'{self.inloc}'")
+                return filename
             return f"{local_dir}/{filename}"
         return file_path_at(filename, self._dataset_location(filename))
 
@@ -522,8 +580,11 @@ class FileResolver:
         starts).
         """
         if is_dir_inloc(self.inloc):
-            # Literal join against a mounted path; nothing is resolved,
-            # so proto alone decides.
+            # A URL input is read as given, whatever the proto.
+            if is_url(filename):
+                return filename
+            # Literal join against a mounted path (or an absolute path
+            # under it); nothing is resolved, so proto alone decides.
             if self.proto == 'file':
                 return self.locate(filename)
             if self.proto != 'root':

@@ -2,6 +2,7 @@ import collections
 import glob
 import json
 import logging
+import os
 import subprocess
 import sys
 import time
@@ -177,7 +178,34 @@ def calculate_merge_factor(fields):
 #: json2jobdef.load_json from the campaign's common.json.
 COMMON_INCLUDE_KEY = '#include_first'
 
-def write_fcl_template(base, overrides, pre_lines=(), post_lines=()):
+def fcl_embed_requested(config):
+    """True when the entry asks for its `fcl` to be embedded in the job
+    instead of #included (`"fcl_embed": true`). The fcl must then be an
+    absolute path to a local, self-contained file (e.g. fhicl-dump output):
+    a per-study fcl a worker cannot find on its FHICL_FILE_PATH. Without
+    the key the base is #included as always."""
+    flag = config.get('fcl_embed', False)
+    if not isinstance(flag, bool):
+        raise ValueError(f"fcl_embed must be true or false, got {flag!r}")
+    if not flag:
+        return False
+    fcl = config.get('fcl', '')
+    if not (isinstance(fcl, str) and os.path.isabs(fcl) and os.path.isfile(fcl)):
+        raise ValueError(
+            f"fcl_embed needs fcl to be an absolute path to an existing local "
+            f"file, got {fcl!r}")
+    return True
+
+
+def fcl_template_kwargs(config):
+    """Extra write_fcl_template arguments for an entry: embed_base only when
+    the entry asks for it, so every other entry makes the same call as
+    before fcl_embed existed."""
+    return {'embed_base': True} if fcl_embed_requested(config) else {}
+
+
+def write_fcl_template(base, overrides, pre_lines=(), post_lines=(),
+                       embed_base=False):
     """Write template.fcl — the single writer for every jobdef stage.
 
     Layout (FHiCL last-wins, so position is semantics):
@@ -191,12 +219,22 @@ def write_fcl_template(base, overrides, pre_lines=(), post_lines=()):
     pre_lines: raw FCL lines the overrides may still beat (mixing pbeam
     include + per-mixer MaxEventsToSkip). post_lines: raw FCL lines that
     beat the overrides (resampler MaxEventsToSkip, computed from SAM).
+    embed_base: write the base file's content in place of its #include
+    (see fcl_embed_requested); the layout is otherwise the same.
     """
     def _includes(val):
         return val if isinstance(val, list) else [val]
 
     with open('template.fcl', 'w') as f:
-        f.write(f'#include "{base}"\n')
+        if embed_base:
+            with open(base) as src:
+                content = src.read()
+            f.write(f'# ---- embedded from {base}\n{content}')
+            if not content.endswith('\n'):
+                f.write('\n')
+            f.write(f'# ---- end of {base}\n')
+        else:
+            f.write(f'#include "{base}"\n')
 
         for inc in _includes(overrides.get(COMMON_INCLUDE_KEY, [])):
             f.write(f'#include "{inc}"\n')

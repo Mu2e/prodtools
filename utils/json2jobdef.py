@@ -713,7 +713,8 @@ def build_jobdef(config, job_args):
                 post_lines.append(f"{stem}.poolStages: 1")
                 post_lines.append(f"{stem}.poolFromOrigin: true")
         write_fcl_template(fcl_path, config.get('fcl_overrides', {}),
-                           post_lines=post_lines)
+                           post_lines=post_lines,
+                           **fcl_template_kwargs(config))
 
     # Perl-equivalent command string. Kept even though create_jobdef echoes
     # its own version: test/parity_test.py consumes this exact string via

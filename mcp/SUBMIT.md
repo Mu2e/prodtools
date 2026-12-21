@@ -119,6 +119,35 @@ then says `failed`. Each job holds about 2.5 GB, so `parallel` is at
 most 16 — and concurrent `run_local` calls add up, since each starts its
 own `runlocal`. Anything bigger belongs on the grid.
 
+To read an explicit list of files with no SAM query or definition (a
+subset of a dataset, say, whose files sit in different hashed
+directories), give a `dir:` inloc and name each file by absolute path
+or URL in `input_data`:
+
+    "inloc": "dir:/pnfs/",
+    "input_data": {"/pnfs/mu2e/tape/phy-sim/.../3f/a1/dig.mu2e....001430_00000012.art": 1,
+                   "/pnfs/mu2e/tape/phy-sim/.../0c/77/dig.mu2e....001430_00000013.art": 1}
+
+An absolute path must lie under the `dir:` path; a `dir:` under /pnfs
+streams it via xrootd on the worker, exactly as a basename under that
+directory would be. A URL (`root://...`, `xroot://...`) is read as
+given. Sequencers come from the basenames. Bare basenames keep working
+as before.
+
+A per-study fcl that no Musing or tarball carries can be embedded in the
+job instead of `#include`d from the worker's FHICL_FILE_PATH: set
+`"fcl_embed": true` with `fcl` an absolute path to a self-contained local
+file (for instance `fhicl-dump` output). Its content is written into the
+job's fcl, followed by the entry's `fcl_overrides` as usual. Without
+`fcl_embed`, `fcl` is `#include`d as always.
+
+To read only the first N events of each job's input art files (a
+RootInput source), give the
+entry `"events": N`: it becomes the job's `source.maxEvents`. Put the
+cap there, not in the fcl: an entry that reads art files without
+`events` gets `source.maxEvents: 2147483647` appended after its fcl,
+which overrides any cap written in the fcl itself.
+
 What you give up, all of it on purpose: no recovery of failed jobs (make
 a new run under a new `dsconf`), nothing findable through SAM, no
 campaign and no ticks, at most 10000 jobs, never as production. The
