@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import fnmatch
 import glob
 import hashlib
 import json
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from pathlib import Path
 from typing import NamedTuple, Optional
@@ -336,6 +338,82 @@ def _copy_to_outstage(filenames):
         return rc
     return run(f"ifdh cp -D {' '.join(filenames)} {dest}",
                shell=True, retries=3, retry_delay=60)
+
+
+def _manifest_files(log_text):
+    """{name: size} of the outputs an `_emit_manifest` block lists, or None
+    when the log has no manifest or fails its selfcheck (cut short or
+    altered). {} is a failed job's log: it names no outputs."""
+    body, mark, check = log_text.rpartition(b"# mu2egrid manifest selfcheck: ")
+    if not mark or check.split()[:1] != [
+            hashlib.sha256(body).hexdigest().encode()]:
+        return None
+    manifest = body.decode(errors='replace').rpartition(
+        "# mu2egrid manifest\n")[2]
+    listing, _, sums = manifest.partition("# algorithm: sha256sum\n")
+    sizes = {}
+    for line in listing.splitlines():
+        fields = line.split()       # '#' then the `ls -al` columns
+        if len(fields) == 10 and fields[5].isdigit():
+            sizes[fields[9]] = int(fields[5])
+    return {name: sizes.get(name)
+            for name in (line.split()[1] for line in sums.splitlines())}
+
+
+def _finished_earlier(outputs, log_file):
+    """True when an earlier start of this same job already saved every
+    output to outstage, so running again could only fail.
+
+    HTCondor starts a job again when the schedd never hears how it ended:
+    a worker that loses its connection cannot deliver "exit 0". The second
+    start then simulates everything and dies on `ifdh cp`, which refuses
+    to replace a file ("File exists"), so a good job is recorded as exit 1
+    (2026-12-22: 143 jobs on jobsub01 and jobsub04).
+
+    The proof is the first start's own log, copied last: its manifest must
+    pass the selfcheck, name a file for each output, and every named file
+    must be at the destination with the size the manifest gives. Anything
+    less, or any ifdh trouble, means False: run the job as before. Only
+    outstage is checked; its directory belongs to this one job.
+    """
+    if not outputs or any(o['location'] != OUTSTAGE_LOCATION
+                          for o in outputs):
+        return False
+
+    def ifdh(*args):
+        return subprocess.run(['ifdh', *args], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, timeout=300)
+
+    dest = _outstage_dir()
+    try:
+        listing = ifdh('ll', dest)
+        if listing.returncode:
+            return False            # the usual case: nothing there yet
+        there = {}
+        for line in listing.stdout.splitlines():
+            fields = line.split()
+            if len(fields) == 9 and fields[4].isdigit():
+                there[fields[8]] = int(fields[4])
+        if log_file not in there:
+            return False
+        with tempfile.TemporaryDirectory() as tmp:
+            earlier = os.path.join(tmp, log_file)
+            if ifdh('cp', f"{dest}/{log_file}", earlier).returncode:
+                return False
+            saved = _manifest_files(Path(earlier).read_bytes())
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"[direct] could not check for an earlier start: {e}")
+        return False
+    if not saved or any(size is None or there.get(name) != size
+                        for name, size in saved.items()):
+        print(f"[direct] {dest} holds an incomplete earlier start; "
+              f"running the job")
+        return False
+    if not all(fnmatch.filter(saved, o['dataset']) for o in outputs):
+        return False
+    print(f"[direct] an earlier start of this job already saved every "
+          f"output to {dest}; nothing to run")
+    return True
 
 
 def push_data(outputs, infiles, simjob_setup=None, track_parents=True, cnf=""):
@@ -906,7 +984,8 @@ def _run_mu2e_job(args, jobdesc, files, mode, index):
     """mu2e runner: the entry's prep — a draining batch (ops ships a
     `files` list) via process_direct_input, or normal index mode via
     process_jobdef — then `mu2e -c`, then the optional output read-back.
-    Returns the JobRun for _finish_job."""
+    Returns the JobRun for _finish_job, or None when an earlier start of
+    the job already saved its outputs."""
     if files is not None:
         # Draining batch: PROCESS → position in the batch → input file.
         if mode != 'direct_input':
@@ -943,6 +1022,10 @@ def _run_mu2e_job(args, jobdesc, files, mode, index):
         fcl, simjob_setup, infiles, outputs, inloc = process_jobdef(
             jobdesc, fname, args)
 
+    log_file = replace_file_extensions(fcl, "log", "log")
+    if not args.dry_run and _finished_earlier(outputs, log_file):
+        return None
+
     job_failed = _execute_mu2e(fcl, simjob_setup, args)
 
     if not job_failed and _validation_enabled(jobdesc, args):
@@ -953,7 +1036,7 @@ def _run_mu2e_job(args, jobdesc, files, mode, index):
 
     return JobRun(
         outputs=outputs,
-        log_file=replace_file_extensions(fcl, "log", "log"),
+        log_file=log_file,
         job_failed=job_failed,
         owner=Mu2eName(Path(fcl).name).owner,
         infiles=infiles,
@@ -981,6 +1064,8 @@ def _direct_dispatch(args, ops, index):
         job = _run_g4bl_job(jobdesc, index)
     else:
         job = _run_mu2e_job(args, jobdesc, files, mode, index)
+        if job is None:
+            return False
     return _finish_job(args, job)
 
 

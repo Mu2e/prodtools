@@ -18478,6 +18478,144 @@ class TestOutstageDir(unittest.TestCase):
                 runmu2e._outstage_dir()
 
 
+class TestFinishedEarlier(unittest.TestCase):
+    """A restarted job whose first try already saved everything must not
+    run again: its copies would fail with "File exists" and the good job
+    would end as exit 1 (2026-12-22, 143 jobs)."""
+
+    ART = 'dig.u.D.C.001430_00000004.art'
+    LOG = 'log.u.D.C.4.log'
+    OUTPUTS = [{'dataset': '*.art', 'location': 'outstage'}]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cwd = os.getcwd()
+        self.addCleanup(os.chdir, self.cwd)
+        self.dest = Path(self.tmp.name) / 'dest'
+        self.first = Path(self.tmp.name) / 'first'
+        self.second = Path(self.tmp.name) / 'second'
+        for d in (self.dest, self.first, self.second):
+            d.mkdir()
+
+    def _first_try(self, saved=(ART,), listed=(ART,)):
+        """The real manifest writer's log, plus `saved` files at dest."""
+        from utils import runmu2e
+        os.chdir(self.first)
+        Path(self.ART).write_bytes(b'x' * 1234)
+        Path(self.LOG).write_text('physics\n')
+        with patch('builtins.print'):
+            runmu2e._emit_manifest(self.LOG, list(listed))
+        shutil.copy(self.LOG, self.dest)
+        for name in saved:
+            shutil.copy(name, self.dest)
+        os.chdir(self.second)
+
+    def _check(self, outputs=None, broken=False):
+        from utils import runmu2e
+        self.calls = []
+
+        def ifdh(cmd, **kwargs):
+            self.calls.append(cmd)
+            if broken:
+                raise subprocess.TimeoutExpired(cmd, 1)
+            if cmd[1] == 'll':
+                out = ''.join(
+                    f"-rwxrwxrwx   0 0     0  {p.stat().st_size} "
+                    f"Dec 22 21:13 {p.name}\t\n"
+                    for p in sorted(self.dest.iterdir()))
+                return subprocess.CompletedProcess(cmd, 0 if out else 1, out, '')
+            shutil.copy(self.dest / Path(cmd[2]).name, cmd[3])
+            return subprocess.CompletedProcess(cmd, 0, '', '')
+
+        with patch.object(runmu2e, '_outstage_dir', return_value='/o/1/4'), \
+             patch.object(runmu2e.subprocess, 'run', ifdh), \
+             patch('builtins.print'):
+            return runmu2e._finished_earlier(outputs or self.OUTPUTS, self.LOG)
+
+    def test_complete_first_try_is_finished(self):
+        self._first_try()
+        self.assertTrue(self._check())
+
+    def test_first_start_finds_nothing(self):
+        os.chdir(self.second)
+        self.assertFalse(self._check())
+        self.assertEqual(len(self.calls), 1)
+
+    def test_output_missing_at_dest(self):
+        self._first_try(saved=())
+        self.assertFalse(self._check())
+
+    def test_output_size_differs(self):
+        self._first_try()
+        (self.dest / self.ART).write_bytes(b'x' * 1000)
+        self.assertFalse(self._check())
+
+    def test_failed_first_try_lists_no_outputs(self):
+        self._first_try(listed=())
+        self.assertFalse(self._check())
+
+    def test_damaged_log_fails_the_selfcheck(self):
+        self._first_try()
+        log = self.dest / self.LOG
+        log.write_text(log.read_text().replace('physics', 'physicz'))
+        self.assertFalse(self._check())
+
+    def test_an_output_kind_missing_from_the_manifest(self):
+        self._first_try()
+        self.assertFalse(self._check(self.OUTPUTS + [
+            {'dataset': '*.root', 'location': 'outstage'}]))
+
+    def test_declared_outputs_are_not_checked(self):
+        self._first_try()
+        self.assertFalse(self._check([{'dataset': '*.art', 'location': 'tape'}]))
+        self.assertEqual(self.calls, [])
+
+    def test_ifdh_trouble_means_run_the_job(self):
+        self._first_try()
+        self.assertFalse(self._check(broken=True))
+
+    def test_fetched_log_does_not_replace_this_trys_log(self):
+        self._first_try()
+        self._check()
+        self.assertEqual(list(self.second.iterdir()), [])
+
+    def _dispatch(self, finished, dry_run=False):
+        from argparse import Namespace
+        from utils import runmu2e
+        jobdesc = {'tarball': 'cnf.u.D.C.0.tar', 'njobs': 5, 'inloc': 'none',
+                   'outputs': self.OUTPUTS, 'validate_outputs': False}
+        with patch.object(runmu2e, 'process_jobdef', return_value=(
+                 'cnf.u.D.C.4.fcl', '/s.sh', '', self.OUTPUTS, 'none')), \
+             patch.object(runmu2e, '_finished_earlier',
+                          return_value=finished) as check, \
+             patch.object(runmu2e, '_execute_mu2e', return_value=False) as ex, \
+             patch.object(runmu2e, '_finish_job', return_value=False) as fin, \
+             patch('builtins.print'):
+            failed = runmu2e._direct_dispatch(
+                Namespace(dry_run=dry_run, copy_input=False),
+                {'jobs': [4], 'jobdesc': jobdesc}, 4)
+        return failed, check, ex, fin
+
+    def test_dispatch_skips_a_finished_job_and_succeeds(self):
+        failed, check, ex, fin = self._dispatch(True)
+        self.assertFalse(failed)
+        check.assert_called_once_with(self.OUTPUTS, 'log.u.D.C.4.log')
+        ex.assert_not_called()
+        fin.assert_not_called()
+
+    def test_dispatch_runs_an_unfinished_job(self):
+        failed, _, ex, fin = self._dispatch(False)
+        self.assertFalse(failed)
+        ex.assert_called_once()
+        fin.assert_called_once()
+
+    def test_dry_run_does_not_look(self):
+        _, check, ex, _ = self._dispatch(True, dry_run=True)
+        check.assert_not_called()
+        ex.assert_called_once()
+
+
 class TestPushDataOutstage(unittest.TestCase):
     """Outstage specs bypass pushOutput entirely — no copy to a dataset
     path, no SAM declare."""
