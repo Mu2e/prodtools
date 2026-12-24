@@ -341,7 +341,8 @@ def _copy_to_outstage(filenames):
 
 
 def _manifest_files(log_text):
-    """{name: size} of the outputs an `_emit_manifest` block lists, or None
+    """{name: (size, sha256)} of the outputs an `_emit_manifest` block
+    lists (size None when its `ls` part does not name the file), or None
     when the log has no manifest or fails its selfcheck (cut short or
     altered). {} is a failed job's log: it names no outputs."""
     body, mark, check = log_text.rpartition(b"# mu2egrid manifest selfcheck: ")
@@ -356,8 +357,16 @@ def _manifest_files(log_text):
         fields = line.split()       # '#' then the `ls -al` columns
         if len(fields) == 10 and fields[5].isdigit():
             sizes[fields[9]] = int(fields[5])
-    return {name: sizes.get(name)
-            for name in (line.split()[1] for line in sums.splitlines())}
+    return {name: (sizes.get(name), sha256)
+            for sha256, name in (line.split() for line in sums.splitlines())}
+
+
+def _sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def _finished_earlier(outputs, log_file):
@@ -372,7 +381,8 @@ def _finished_earlier(outputs, log_file):
 
     The proof is the first start's own log, copied last: its manifest must
     pass the selfcheck, name a file for each output, and every named file
-    must be at the destination with the size the manifest gives. Anything
+    must be at the destination with the size and sha256 the manifest gives
+    (each is read back; that costs a copy, on a restart only). Anything
     less, or any ifdh trouble, means False: run the job as before. Only
     outstage is checked; its directory belongs to this one job.
     """
@@ -382,7 +392,7 @@ def _finished_earlier(outputs, log_file):
 
     def ifdh(*args):
         return subprocess.run(['ifdh', *args], capture_output=True, text=True,
-                              stdin=subprocess.DEVNULL, timeout=300)
+                              stdin=subprocess.DEVNULL, timeout=1800)
 
     dest = _outstage_dir()
     try:
@@ -396,16 +406,29 @@ def _finished_earlier(outputs, log_file):
                 there[fields[8]] = int(fields[4])
         if log_file not in there:
             return False
-        with tempfile.TemporaryDirectory() as tmp:
-            earlier = os.path.join(tmp, log_file)
-            if ifdh('cp', f"{dest}/{log_file}", earlier).returncode:
-                return False
-            saved = _manifest_files(Path(earlier).read_bytes())
-    except (OSError, subprocess.SubprocessError) as e:
+        with tempfile.TemporaryDirectory(dir='.') as tmp:
+            def fetch(name):
+                local = os.path.join(tmp, name)
+                return (None if ifdh('cp', f"{dest}/{name}", local).returncode
+                        else local)
+
+            earlier = fetch(log_file)
+            saved = _manifest_files(Path(earlier).read_bytes()) if earlier else None
+            complete = bool(saved) and all(
+                size is not None and there.get(name) == size
+                for name, (size, _) in saved.items())
+            for name, (_, sha256) in (saved.items() if complete else ()):
+                local = fetch(name)
+                if not local or _sha256_of(local) != sha256:
+                    print(f"[direct] {name} at {dest} cannot be read back or "
+                          f"does not match its sha256")
+                    complete = False
+                    break
+                os.unlink(local)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
         print(f"[direct] could not check for an earlier start: {e}")
         return False
-    if not saved or any(size is None or there.get(name) != size
-                        for name, size in saved.items()):
+    if not complete:
         print(f"[direct] {dest} holds an incomplete earlier start; "
               f"running the job")
         return False

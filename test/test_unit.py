@@ -18551,6 +18551,11 @@ class TestFinishedEarlier(unittest.TestCase):
         (self.dest / self.ART).write_bytes(b'x' * 1000)
         self.assertFalse(self._check())
 
+    def test_output_damaged_at_the_same_size(self):
+        self._first_try()
+        (self.dest / self.ART).write_bytes(b'y' * 1234)
+        self.assertFalse(self._check())
+
     def test_failed_first_try_lists_no_outputs(self):
         self._first_try(listed=())
         self.assertFalse(self._check())
