@@ -18478,6 +18478,36 @@ class TestOutstageDir(unittest.TestCase):
                 runmu2e._outstage_dir()
 
 
+class TestRestartedJob(unittest.TestCase):
+    """HTCondor's own start counter tells a restart from a new submission
+    of the same index, which must still run."""
+
+    def _submitted(self, ad):
+        from utils import runmu2e
+        env = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            if ad is not None:
+                env['_CONDOR_JOB_AD'] = os.path.join(tmp, '.job.ad')
+                Path(env['_CONDOR_JOB_AD']).write_text(ad)
+            with patch.dict(os.environ, env, clear=True), \
+                 patch('builtins.print'):
+                return runmu2e._restarted_submit_time()
+
+    def test_restart_gives_the_submit_time(self):
+        self.assertEqual(self._submitted(
+            'NumJobStarts = 1\nQDate = 1798137600\nxNumJobStarts = 0\n'),
+            1798137600)
+
+    def test_first_start(self):
+        self.assertIsNone(self._submitted(
+            'NumJobStarts = 0\nQDate = 1798137600\n'))
+
+    def test_anything_missing_counts_as_a_first_start(self):
+        for ad in (None, '', 'NumJobStarts = 1\n', 'QDate = 5\n',
+                   'NumJobStarts = undefined\nQDate = 5\n'):
+            self.assertIsNone(self._submitted(ad), ad)
+
+
 class TestFinishedEarlier(unittest.TestCase):
     """A restarted job whose first try already saved everything must not
     run again: its copies would fail with "File exists" and the good job
@@ -18585,7 +18615,7 @@ class TestFinishedEarlier(unittest.TestCase):
         self._check()
         self.assertEqual(list(self.second.iterdir()), [])
 
-    def _dispatch(self, finished, dry_run=False):
+    def _dispatch(self, finished, dry_run=False, submitted=5):
         from argparse import Namespace
         from utils import runmu2e
         jobdesc = {'tarball': 'cnf.u.D.C.0.tar', 'njobs': 5, 'inloc': 'none',
@@ -18594,6 +18624,8 @@ class TestFinishedEarlier(unittest.TestCase):
                  'cnf.u.D.C.4.fcl', '/s.sh', '', self.OUTPUTS, 'none')), \
              patch.object(runmu2e, '_finished_earlier',
                           return_value=finished) as check, \
+             patch.object(runmu2e, '_restarted_submit_time',
+                          return_value=submitted), \
              patch.object(runmu2e, '_execute_mu2e', return_value=False) as ex, \
              patch.object(runmu2e, '_finish_job', return_value=False) as fin, \
              patch('builtins.print'):
@@ -18614,6 +18646,11 @@ class TestFinishedEarlier(unittest.TestCase):
         self.assertFalse(failed)
         ex.assert_called_once()
         fin.assert_called_once()
+
+    def test_first_start_does_not_look(self):
+        _, check, ex, _ = self._dispatch(True, submitted=None)
+        check.assert_not_called()
+        ex.assert_called_once()
 
     def test_dry_run_does_not_look(self):
         _, check, ex, _ = self._dispatch(True, dry_run=True)
@@ -18637,6 +18674,7 @@ class TestDeclaredEarlier(unittest.TestCase):
         from utils import runmu2e
         record = {'file_size': 478, 'content_status': 'good',
                   'checksum': ['enstore:34', 'adler32:0a12a61f'],
+                  'create_date': '2026-12-24T19:02:03+00:00',
                   'parents': [{'file_name': 'mcs.u.D.C.x.art'},
                               {'file_name': self.CNF}]}
         record.update(sam or {})
@@ -18657,7 +18695,8 @@ class TestDeclaredEarlier(unittest.TestCase):
              patch('builtins.print'):
             self.client = client
             return runmu2e._declared_earlier(
-                outputs or self.OUTPUTS, self.LOG, self.CNF, 4)
+                outputs or self.OUTPUTS, self.LOG, self.CNF, 4,
+                submitted=1798138800)       # 2026-12-24T19:00:00Z
 
     def test_registered_and_intact_is_finished(self):
         self.assertTrue(self._check())
@@ -18697,6 +18736,11 @@ class TestDeclaredEarlier(unittest.TestCase):
         self.assertFalse(self._check(sam={'parents': [
             {'file_name': 'cnf.u.D.C.1.tar'}]}))
 
+    def test_file_registered_before_this_submission(self):
+        """A deliberate rerun replaces an older file; it is not ours."""
+        self.assertFalse(self._check(
+            sam={'create_date': '2026-12-24T18:59:00+00:00'}))
+
     def test_no_log_registered(self):
         self.assertFalse(self._check(logs=()))
 
@@ -18713,7 +18757,7 @@ class TestDeclaredEarlier(unittest.TestCase):
         self.assertFalse(self._check(self.OUTPUTS + [out]))
         self.sam.assert_not_called()
 
-    def _dispatch(self, files=None):
+    def _dispatch(self, submitted=1798138800):
         from argparse import Namespace
         from utils import runmu2e
         jobdesc = {'tarball': self.CNF, 'njobs': 5, 'inloc': 'none',
@@ -18723,7 +18767,11 @@ class TestDeclaredEarlier(unittest.TestCase):
                  'cnf.u.D.C.104.fcl', '/s.sh', '', self.OUTPUTS, 'none')), \
              patch.object(runmu2e, '_declared_earlier',
                           return_value=True) as check, \
-             patch.object(runmu2e, '_execute_mu2e') as ex, \
+             patch.object(runmu2e, '_restarted_submit_time',
+                          return_value=submitted), \
+             patch.object(runmu2e, '_execute_mu2e',
+                          return_value=False) as ex, \
+             patch.object(runmu2e, '_finish_job', return_value=False), \
              patch('builtins.print'):
             failed = runmu2e._direct_dispatch(
                 Namespace(dry_run=False, copy_input=False),
@@ -18735,7 +18783,12 @@ class TestDeclaredEarlier(unittest.TestCase):
         self.assertFalse(failed)
         ex.assert_not_called()
         check.assert_called_once_with(self.OUTPUTS, 'log.u.D.C.104.log',
-                                      self.CNF, 104)
+                                      self.CNF, 104, 1798138800)
+
+    def test_new_submission_of_a_finished_index_runs(self):
+        failed, check, ex = self._dispatch(submitted=None)
+        check.assert_not_called()
+        ex.assert_called_once()
 
 
 class TestPushDataOutstage(unittest.TestCase):

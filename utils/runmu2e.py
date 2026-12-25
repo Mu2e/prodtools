@@ -13,6 +13,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Optional
 
@@ -342,6 +343,24 @@ def _copy_to_outstage(filenames):
                shell=True, retries=3, retry_delay=60)
 
 
+def _restarted_submit_time():
+    """When this job was submitted (unix seconds) if HTCondor has started it
+    before, else None.
+
+    NumJobStarts in the job ad is 0 on the first start; jobsub's own
+    wrapper reads it the same way to name the logs of later ones. A new
+    submission of the same index is a new job: it starts at 0 and runs. An
+    ad that does not answer counts as a first start.
+    """
+    try:
+        ad = Path(os.environ['_CONDOR_JOB_AD']).read_text(errors='replace')
+        values = {k: int(re.search(rf'^{k} = (\d+)$', ad, re.M).group(1))
+                  for k in ('NumJobStarts', 'QDate')}
+    except (KeyError, OSError, AttributeError):
+        return None
+    return values['QDate'] if values['NumJobStarts'] else None
+
+
 def _manifest_files(log_text):
     """{name: (size, sha256)} of the outputs an `_emit_manifest` block
     lists (size None when its `ls` part does not name the file), or None
@@ -452,7 +471,7 @@ def _adler32(checksums):
     return None
 
 
-def _declared_earlier(outputs, log_file, cnf, index):
+def _declared_earlier(outputs, log_file, cnf, index, submitted):
     """_finished_earlier for declared outputs (tape, disk, scratch).
 
     pushOutput exits nonzero when it finds a file registered less than an
@@ -462,9 +481,11 @@ def _declared_earlier(outputs, log_file, cnf, index):
     pushOutput registers a file in SAM only after its copy matched the
     checksum, and pushes the log last. So the job is done when every file
     the cnf names for this index has a good SAM record made from this same
-    cnf, the stored file still has the recorded size and adler32, and a log
-    of this index is registered. Anything else, or any query that fails,
-    means False: run the job as before.
+    cnf since the job was `submitted`, the stored file still has the
+    recorded size and adler32, and a log of this index is registered.
+    Anything else, or any query that fails, means False: run the job as
+    before. An older file belongs to an earlier submission, which this one
+    may be meant to replace.
     """
     if not outputs or any(o['location'] == OUTSTAGE_LOCATION
                           for o in outputs):
@@ -489,6 +510,9 @@ def _declared_earlier(outputs, log_file, cnf, index):
                 "its SAM record is retired or not good"
                 if record.get('retired_date')
                 or record.get('content_status') != 'good' else
+                "it is older than this submission"
+                if datetime.fromisoformat(record['create_date']).timestamp()
+                < submitted else
                 f"it was not made from {cnf}"
                 if cnf not in [p.get('file_name')
                                for p in record.get('parents') or []] else
@@ -1121,12 +1145,14 @@ def _run_mu2e_job(args, jobdesc, files, mode, index):
             jobdesc, fname, args)
 
     log_file = replace_file_extensions(fcl, "log", "log")
-    if not args.dry_run and (
-            _finished_earlier(outputs, log_file)
-            or files is None and _declared_earlier(
-                outputs, log_file, Path(jobdesc['tarball']).name,
-                resolve_entry_index(jobdesc, index)[1])):
-        return None
+    submitted = None if args.dry_run else _restarted_submit_time()
+    if submitted is not None:
+        print("[direct] HTCondor has started this job before")
+        if (_finished_earlier(outputs, log_file)
+                or files is None and _declared_earlier(
+                    outputs, log_file, Path(jobdesc['tarball']).name,
+                    resolve_entry_index(jobdesc, index)[1], submitted)):
+            return None
 
     job_failed = _execute_mu2e(fcl, simjob_setup, args)
 
