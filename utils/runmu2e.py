@@ -33,7 +33,9 @@ from utils.prod_utils import (
     write_direct_input_fcl,
     push_output,
 )
-from utils.samweb_wrapper import locate_file_strict, locate_files_strict
+from utils.check_inputs import _dcache_client
+from utils.samweb_wrapper import (FileNotFound, get_metadata, list_files,
+                                  locate_file_strict, locate_files_strict)
 
 
 # ============================================================
@@ -436,6 +438,79 @@ def _finished_earlier(outputs, log_file):
         return False
     print(f"[direct] an earlier start of this job already saved every "
           f"output to {dest}; nothing to run")
+    return True
+
+
+def _adler32(checksums):
+    """The adler32 among SAM's "type:value" strings or dCache's
+    {type, value} records, in one spelling; None when there is none."""
+    for c in checksums or []:
+        kind, value = (c.split(':', 1) if isinstance(c, str)
+                       else (c['type'], c['value']))
+        if kind.lower() == 'adler32':
+            return value.lower().zfill(8)
+    return None
+
+
+def _declared_earlier(outputs, log_file, cnf, index):
+    """_finished_earlier for declared outputs (tape, disk, scratch).
+
+    pushOutput exits nonzero when it finds a file registered less than an
+    hour ago, so a restarted job fails although its first start delivered
+    everything (2026-12-24, 19 of 50 jobs of 31163056@jobsub04).
+
+    pushOutput registers a file in SAM only after its copy matched the
+    checksum, and pushes the log last. So the job is done when every file
+    the cnf names for this index has a good SAM record made from this same
+    cnf, the stored file still has the recorded size and adler32, and a log
+    of this index is registered. Anything else, or any query that fails,
+    means False: run the job as before.
+    """
+    if not outputs or any(o['location'] == OUTSTAGE_LOCATION
+                          for o in outputs):
+        return False
+    try:
+        names = [n for n in (Mu2eJobPars(cnf).job_outputs(index) or {}).values()
+                 if n]
+        where = {n: o['location'] for o in outputs
+                 for n in fnmatch.filter(names, o['dataset'])}
+        if not all(fnmatch.filter(where, o['dataset']) for o in outputs):
+            return False
+        client = None
+        for name, location in where.items():
+            try:
+                record = get_metadata(name)
+            except FileNotFound:
+                return False        # the usual case: not made yet
+            client = client or _dcache_client()
+            stored = client.query_dcache(name, location)
+            adler32 = _adler32(record.get('checksum'))
+            problem = (
+                "its SAM record is retired or not good"
+                if record.get('retired_date')
+                or record.get('content_status') != 'good' else
+                f"it was not made from {cnf}"
+                if cnf not in [p.get('file_name')
+                               for p in record.get('parents') or []] else
+                "its stored size or checksum differs from its SAM record"
+                if adler32 is None
+                or adler32 != _adler32(stored.get('checksums'))
+                or stored.get('size') != record.get('file_size') else None)
+            if problem:
+                print(f"[direct] {name} is registered, but {problem}; "
+                      f"running the job")
+                return False
+        stem = log_file[:-len('.log')]
+        if not list_files(f"file_name like {stem}-%.log"):
+            print(f"[direct] the outputs are registered but no log is; "
+                  f"running the job")
+            return False
+    except Exception as e:  # noqa: BLE001 - any trouble: run the job
+        print(f"[direct] could not check for an earlier start: "
+              f"{type(e).__name__}: {e}")
+        return False
+    print(f"[direct] an earlier start of this job already registered every "
+          f"output ({', '.join(where)}); nothing to run")
     return True
 
 
@@ -1046,7 +1121,11 @@ def _run_mu2e_job(args, jobdesc, files, mode, index):
             jobdesc, fname, args)
 
     log_file = replace_file_extensions(fcl, "log", "log")
-    if not args.dry_run and _finished_earlier(outputs, log_file):
+    if not args.dry_run and (
+            _finished_earlier(outputs, log_file)
+            or files is None and _declared_earlier(
+                outputs, log_file, Path(jobdesc['tarball']).name,
+                resolve_entry_index(jobdesc, index)[1])):
         return None
 
     job_failed = _execute_mu2e(fcl, simjob_setup, args)

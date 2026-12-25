@@ -9323,7 +9323,7 @@ class TestDcacheLocalityQuery(unittest.TestCase):
         path = file_path_at(self.F, 'tape')
         self.assertEqual(seen[0].full_url,
                          'https://fndcadoor.fnal.gov:3880/api/v1/namespace'
-                         + path[len('/pnfs'):] + '?locality=true')
+                         + path[len('/pnfs'):] + '?locality=true&checksum=true')
         self.assertEqual(seen[0].get_header('Authorization'), 'Bearer tok123')
 
     def test_the_api_address_follows_MU2E_DCACHE_API(self):
@@ -18619,6 +18619,123 @@ class TestFinishedEarlier(unittest.TestCase):
         _, check, ex, _ = self._dispatch(True, dry_run=True)
         check.assert_not_called()
         ex.assert_called_once()
+
+
+class TestDeclaredEarlier(unittest.TestCase):
+    """The same for declared outputs: pushOutput refuses a file registered
+    less than an hour ago, so a restarted job ended as exit 1
+    (31163056@jobsub04, 2026-12-24)."""
+
+    CNF = 'cnf.u.D.C.0.tar'
+    LOG = 'log.u.D.C.4.log'
+    NTS = 'nts.u.D.C.001430_00000009.root'
+    OUTPUTS = [{'dataset': '*.root', 'location': 'tape'}]
+
+    def _check(self, outputs=None, names=None, sam=None, dcache=None,
+               logs=('log.u.D.C.4-1798138685.log',), sam_error=None,
+               dcache_error=None):
+        from utils import runmu2e
+        record = {'file_size': 478, 'content_status': 'good',
+                  'checksum': ['enstore:34', 'adler32:0a12a61f'],
+                  'parents': [{'file_name': 'mcs.u.D.C.x.art'},
+                              {'file_name': self.CNF}]}
+        record.update(sam or {})
+        stored = {'size': 478, 'checksums': [
+            {'type': 'ADLER32', 'value': '0a12a61f'}]}
+        stored.update(dcache or {})
+        pars = types.SimpleNamespace(job_outputs=lambda i: dict(
+            enumerate(names or [self.NTS, '/dev/null'])))
+        client = MagicMock()
+        client.query_dcache.side_effect = (dcache_error
+                                           or (lambda n, loc: stored))
+        with patch.object(runmu2e, 'Mu2eJobPars', return_value=pars), \
+             patch.object(runmu2e, 'get_metadata', side_effect=(
+                 sam_error or (lambda n: record))) as self.sam, \
+             patch.object(runmu2e, 'list_files',
+                          return_value=list(logs)) as self.logs, \
+             patch.object(runmu2e, '_dcache_client', return_value=client), \
+             patch('builtins.print'):
+            self.client = client
+            return runmu2e._declared_earlier(
+                outputs or self.OUTPUTS, self.LOG, self.CNF, 4)
+
+    def test_registered_and_intact_is_finished(self):
+        self.assertTrue(self._check())
+        self.client.query_dcache.assert_called_once_with(self.NTS, 'tape')
+        self.logs.assert_called_once_with('file_name like log.u.D.C.4-%.log')
+
+    def test_first_start_asks_sam_once(self):
+        from utils import runmu2e
+        missing = type('FileNotFound', (Exception,), {})  # samweb is stubbed
+        with patch.object(runmu2e, 'FileNotFound', missing):
+            self.assertFalse(self._check(sam_error=missing(self.NTS)))
+        self.assertEqual(self.sam.call_count, 1)
+        self.client.query_dcache.assert_not_called()
+
+    def test_stored_checksum_differs(self):
+        self.assertFalse(self._check(dcache={'checksums': [
+            {'type': 'ADLER32', 'value': 'deadbeef'}]}))
+
+    def test_stored_checksum_missing(self):
+        self.assertFalse(self._check(dcache={'checksums': []}))
+
+    def test_registered_checksum_missing(self):
+        self.assertFalse(self._check(sam={'checksum': ['enstore:34']}))
+
+    def test_stored_size_differs(self):
+        self.assertFalse(self._check(dcache={'size': 400}))
+
+    def test_leading_zeros_do_not_matter(self):
+        self.assertTrue(self._check(dcache={'checksums': [
+            {'type': 'ADLER32', 'value': 'A12A61F'}]}))
+
+    def test_retired_or_bad_record(self):
+        self.assertFalse(self._check(sam={'retired_date': '2026-12-24'}))
+        self.assertFalse(self._check(sam={'content_status': 'bad'}))
+
+    def test_file_made_by_another_cnf(self):
+        self.assertFalse(self._check(sam={'parents': [
+            {'file_name': 'cnf.u.D.C.1.tar'}]}))
+
+    def test_no_log_registered(self):
+        self.assertFalse(self._check(logs=()))
+
+    def test_file_missing_from_storage(self):
+        self.assertFalse(self._check(dcache_error=RuntimeError('404')))
+
+    def test_an_output_pattern_with_no_expected_file(self):
+        self.assertFalse(self._check(self.OUTPUTS + [
+            {'dataset': '*.art', 'location': 'tape'}]))
+
+    def test_outstage_and_mixed_outputs_are_not_checked(self):
+        out = {'dataset': '*.root', 'location': 'outstage'}
+        self.assertFalse(self._check([out]))
+        self.assertFalse(self._check(self.OUTPUTS + [out]))
+        self.sam.assert_not_called()
+
+    def _dispatch(self, files=None):
+        from argparse import Namespace
+        from utils import runmu2e
+        jobdesc = {'tarball': self.CNF, 'njobs': 5, 'inloc': 'none',
+                   'firstjob': 100, 'outputs': self.OUTPUTS,
+                   'validate_outputs': False}
+        with patch.object(runmu2e, 'process_jobdef', return_value=(
+                 'cnf.u.D.C.104.fcl', '/s.sh', '', self.OUTPUTS, 'none')), \
+             patch.object(runmu2e, '_declared_earlier',
+                          return_value=True) as check, \
+             patch.object(runmu2e, '_execute_mu2e') as ex, \
+             patch('builtins.print'):
+            failed = runmu2e._direct_dispatch(
+                Namespace(dry_run=False, copy_input=False),
+                {'jobs': [4], 'jobdesc': jobdesc}, 4)
+        return failed, check, ex
+
+    def test_dispatch_skips_and_uses_the_cnf_index(self):
+        failed, check, ex = self._dispatch()
+        self.assertFalse(failed)
+        ex.assert_not_called()
+        check.assert_called_once_with(self.OUTPUTS, 'log.u.D.C.104.log',
+                                      self.CNF, 104)
 
 
 class TestPushDataOutstage(unittest.TestCase):
