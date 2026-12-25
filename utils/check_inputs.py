@@ -256,7 +256,8 @@ class _DcacheClient:
         if not path.startswith('/pnfs/'):
             raise RuntimeError(f'no dCache path for {filename} at {location!r}')
         req = urllib.request.Request(
-            f'{dcache_namespace_api()}{path[len("/pnfs"):]}?locality=true',
+            f'{dcache_namespace_api()}{path[len("/pnfs"):]}'
+            f'?locality=true&checksum=true',
             headers={'Authorization': f'Bearer {self._token}'})
         try:
             with self._urlopen(req, context=self._ssl,

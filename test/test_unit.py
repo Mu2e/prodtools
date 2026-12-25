@@ -9323,7 +9323,7 @@ class TestDcacheLocalityQuery(unittest.TestCase):
         path = file_path_at(self.F, 'tape')
         self.assertEqual(seen[0].full_url,
                          'https://fndcadoor.fnal.gov:3880/api/v1/namespace'
-                         + path[len('/pnfs'):] + '?locality=true')
+                         + path[len('/pnfs'):] + '?locality=true&checksum=true')
         self.assertEqual(seen[0].get_header('Authorization'), 'Bearer tok123')
 
     def test_the_api_address_follows_MU2E_DCACHE_API(self):
@@ -18476,6 +18476,319 @@ class TestOutstageDir(unittest.TestCase):
         with patch.dict(os.environ, env, clear=True):
             with self.assertRaises(RuntimeError):
                 runmu2e._outstage_dir()
+
+
+class TestRestartedJob(unittest.TestCase):
+    """HTCondor's own start counter tells a restart from a new submission
+    of the same index, which must still run."""
+
+    def _submitted(self, ad):
+        from utils import runmu2e
+        env = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            if ad is not None:
+                env['_CONDOR_JOB_AD'] = os.path.join(tmp, '.job.ad')
+                Path(env['_CONDOR_JOB_AD']).write_text(ad)
+            with patch.dict(os.environ, env, clear=True), \
+                 patch('builtins.print'):
+                return runmu2e._restarted_submit_time()
+
+    def test_restart_gives_the_submit_time(self):
+        self.assertEqual(self._submitted(
+            'NumJobStarts = 1\nQDate = 1798137600\nxNumJobStarts = 0\n'),
+            1798137600)
+
+    def test_first_start(self):
+        self.assertIsNone(self._submitted(
+            'NumJobStarts = 0\nQDate = 1798137600\n'))
+
+    def test_anything_missing_counts_as_a_first_start(self):
+        for ad in (None, '', 'NumJobStarts = 1\n', 'QDate = 5\n',
+                   'NumJobStarts = undefined\nQDate = 5\n'):
+            self.assertIsNone(self._submitted(ad), ad)
+
+
+class TestFinishedEarlier(unittest.TestCase):
+    """A restarted job whose first try already saved everything must not
+    run again: its copies would fail with "File exists" and the good job
+    would end as exit 1 (2026-12-22, 143 jobs)."""
+
+    ART = 'dig.u.D.C.001430_00000004.art'
+    LOG = 'log.u.D.C.4.log'
+    OUTPUTS = [{'dataset': '*.art', 'location': 'outstage'}]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cwd = os.getcwd()
+        self.addCleanup(os.chdir, self.cwd)
+        self.dest = Path(self.tmp.name) / 'dest'
+        self.first = Path(self.tmp.name) / 'first'
+        self.second = Path(self.tmp.name) / 'second'
+        for d in (self.dest, self.first, self.second):
+            d.mkdir()
+
+    def _first_try(self, saved=(ART,), listed=(ART,)):
+        """The real manifest writer's log, plus `saved` files at dest."""
+        from utils import runmu2e
+        os.chdir(self.first)
+        Path(self.ART).write_bytes(b'x' * 1234)
+        Path(self.LOG).write_text('physics\n')
+        with patch('builtins.print'):
+            runmu2e._emit_manifest(self.LOG, list(listed))
+        shutil.copy(self.LOG, self.dest)
+        for name in saved:
+            shutil.copy(name, self.dest)
+        os.chdir(self.second)
+
+    def _check(self, outputs=None, broken=False):
+        from utils import runmu2e
+        self.calls = []
+
+        def ifdh(cmd, **kwargs):
+            self.calls.append(cmd)
+            if broken:
+                raise subprocess.TimeoutExpired(cmd, 1)
+            if cmd[1] == 'll':
+                out = ''.join(
+                    f"-rwxrwxrwx   0 0     0  {p.stat().st_size} "
+                    f"Dec 22 21:13 {p.name}\t\n"
+                    for p in sorted(self.dest.iterdir()))
+                return subprocess.CompletedProcess(cmd, 0 if out else 1, out, '')
+            shutil.copy(self.dest / Path(cmd[2]).name, cmd[3])
+            return subprocess.CompletedProcess(cmd, 0, '', '')
+
+        with patch.object(runmu2e, '_outstage_dir', return_value='/o/1/4'), \
+             patch.object(runmu2e.subprocess, 'run', ifdh), \
+             patch('builtins.print'):
+            return runmu2e._finished_earlier(outputs or self.OUTPUTS, self.LOG)
+
+    def test_complete_first_try_is_finished(self):
+        self._first_try()
+        self.assertTrue(self._check())
+
+    def test_first_start_finds_nothing(self):
+        os.chdir(self.second)
+        self.assertFalse(self._check())
+        self.assertEqual(len(self.calls), 1)
+
+    def test_output_missing_at_dest(self):
+        self._first_try(saved=())
+        self.assertFalse(self._check())
+
+    def test_output_size_differs(self):
+        self._first_try()
+        (self.dest / self.ART).write_bytes(b'x' * 1000)
+        self.assertFalse(self._check())
+
+    def test_output_damaged_at_the_same_size(self):
+        self._first_try()
+        (self.dest / self.ART).write_bytes(b'y' * 1234)
+        self.assertFalse(self._check())
+
+    def test_failed_first_try_lists_no_outputs(self):
+        self._first_try(listed=())
+        self.assertFalse(self._check())
+
+    def test_damaged_log_fails_the_selfcheck(self):
+        self._first_try()
+        log = self.dest / self.LOG
+        log.write_text(log.read_text().replace('physics', 'physicz'))
+        self.assertFalse(self._check())
+
+    def test_an_output_kind_missing_from_the_manifest(self):
+        self._first_try()
+        self.assertFalse(self._check(self.OUTPUTS + [
+            {'dataset': '*.root', 'location': 'outstage'}]))
+
+    def test_declared_outputs_are_not_checked(self):
+        self._first_try()
+        self.assertFalse(self._check([{'dataset': '*.art', 'location': 'tape'}]))
+        self.assertEqual(self.calls, [])
+
+    def test_ifdh_trouble_means_run_the_job(self):
+        self._first_try()
+        self.assertFalse(self._check(broken=True))
+
+    def test_fetched_log_does_not_replace_this_trys_log(self):
+        self._first_try()
+        self._check()
+        self.assertEqual(list(self.second.iterdir()), [])
+
+    def _dispatch(self, finished, dry_run=False, submitted=5):
+        from argparse import Namespace
+        from utils import runmu2e
+        jobdesc = {'tarball': 'cnf.u.D.C.0.tar', 'njobs': 5, 'inloc': 'none',
+                   'outputs': self.OUTPUTS, 'validate_outputs': False}
+        with patch.object(runmu2e, 'process_jobdef', return_value=(
+                 'cnf.u.D.C.4.fcl', '/s.sh', '', self.OUTPUTS, 'none')), \
+             patch.object(runmu2e, '_finished_earlier',
+                          return_value=finished) as check, \
+             patch.object(runmu2e, '_restarted_submit_time',
+                          return_value=submitted), \
+             patch.object(runmu2e, '_execute_mu2e', return_value=False) as ex, \
+             patch.object(runmu2e, '_finish_job', return_value=False) as fin, \
+             patch('builtins.print'):
+            failed = runmu2e._direct_dispatch(
+                Namespace(dry_run=dry_run, copy_input=False),
+                {'jobs': [4], 'jobdesc': jobdesc}, 4)
+        return failed, check, ex, fin
+
+    def test_dispatch_skips_a_finished_job_and_succeeds(self):
+        failed, check, ex, fin = self._dispatch(True)
+        self.assertFalse(failed)
+        check.assert_called_once_with(self.OUTPUTS, 'log.u.D.C.4.log')
+        ex.assert_not_called()
+        fin.assert_not_called()
+
+    def test_dispatch_runs_an_unfinished_job(self):
+        failed, _, ex, fin = self._dispatch(False)
+        self.assertFalse(failed)
+        ex.assert_called_once()
+        fin.assert_called_once()
+
+    def test_first_start_does_not_look(self):
+        _, check, ex, _ = self._dispatch(True, submitted=None)
+        check.assert_not_called()
+        ex.assert_called_once()
+
+    def test_dry_run_does_not_look(self):
+        _, check, ex, _ = self._dispatch(True, dry_run=True)
+        check.assert_not_called()
+        ex.assert_called_once()
+
+
+class TestDeclaredEarlier(unittest.TestCase):
+    """The same for declared outputs: pushOutput refuses a file registered
+    less than an hour ago, so a restarted job ended as exit 1
+    (31163056@jobsub04, 2026-12-24)."""
+
+    CNF = 'cnf.u.D.C.0.tar'
+    LOG = 'log.u.D.C.4.log'
+    NTS = 'nts.u.D.C.001430_00000009.root'
+    OUTPUTS = [{'dataset': '*.root', 'location': 'tape'}]
+
+    def _check(self, outputs=None, names=None, sam=None, dcache=None,
+               logs=('log.u.D.C.4-1798138685.log',), sam_error=None,
+               dcache_error=None):
+        from utils import runmu2e
+        record = {'file_size': 478, 'content_status': 'good',
+                  'checksum': ['enstore:34', 'adler32:0a12a61f'],
+                  'create_date': '2026-12-24T19:02:03+00:00',
+                  'parents': [{'file_name': 'mcs.u.D.C.x.art'},
+                              {'file_name': self.CNF}]}
+        record.update(sam or {})
+        stored = {'size': 478, 'checksums': [
+            {'type': 'ADLER32', 'value': '0a12a61f'}]}
+        stored.update(dcache or {})
+        pars = types.SimpleNamespace(job_outputs=lambda i: dict(
+            enumerate(names or [self.NTS, '/dev/null'])))
+        client = MagicMock()
+        client.query_dcache.side_effect = (dcache_error
+                                           or (lambda n, loc: stored))
+        with patch.object(runmu2e, 'Mu2eJobPars', return_value=pars), \
+             patch.object(runmu2e, 'get_metadata', side_effect=(
+                 sam_error or (lambda n: record))) as self.sam, \
+             patch.object(runmu2e, 'list_files',
+                          return_value=list(logs)) as self.logs, \
+             patch.object(runmu2e, '_dcache_client', return_value=client), \
+             patch('builtins.print'):
+            self.client = client
+            return runmu2e._declared_earlier(
+                outputs or self.OUTPUTS, self.LOG, self.CNF, 4,
+                submitted=1798138800)       # 2026-12-24T19:00:00Z
+
+    def test_registered_and_intact_is_finished(self):
+        self.assertTrue(self._check())
+        self.client.query_dcache.assert_called_once_with(self.NTS, 'tape')
+        self.logs.assert_called_once_with('file_name like log.u.D.C.4-%.log')
+
+    def test_first_start_asks_sam_once(self):
+        from utils import runmu2e
+        missing = type('FileNotFound', (Exception,), {})  # samweb is stubbed
+        with patch.object(runmu2e, 'FileNotFound', missing):
+            self.assertFalse(self._check(sam_error=missing(self.NTS)))
+        self.assertEqual(self.sam.call_count, 1)
+        self.client.query_dcache.assert_not_called()
+
+    def test_stored_checksum_differs(self):
+        self.assertFalse(self._check(dcache={'checksums': [
+            {'type': 'ADLER32', 'value': 'deadbeef'}]}))
+
+    def test_stored_checksum_missing(self):
+        self.assertFalse(self._check(dcache={'checksums': []}))
+
+    def test_registered_checksum_missing(self):
+        self.assertFalse(self._check(sam={'checksum': ['enstore:34']}))
+
+    def test_stored_size_differs(self):
+        self.assertFalse(self._check(dcache={'size': 400}))
+
+    def test_leading_zeros_do_not_matter(self):
+        self.assertTrue(self._check(dcache={'checksums': [
+            {'type': 'ADLER32', 'value': 'A12A61F'}]}))
+
+    def test_retired_or_bad_record(self):
+        self.assertFalse(self._check(sam={'retired_date': '2026-12-24'}))
+        self.assertFalse(self._check(sam={'content_status': 'bad'}))
+
+    def test_file_made_by_another_cnf(self):
+        self.assertFalse(self._check(sam={'parents': [
+            {'file_name': 'cnf.u.D.C.1.tar'}]}))
+
+    def test_file_registered_before_this_submission(self):
+        """A deliberate rerun replaces an older file; it is not ours."""
+        self.assertFalse(self._check(
+            sam={'create_date': '2026-12-24T18:59:00+00:00'}))
+
+    def test_no_log_registered(self):
+        self.assertFalse(self._check(logs=()))
+
+    def test_file_missing_from_storage(self):
+        self.assertFalse(self._check(dcache_error=RuntimeError('404')))
+
+    def test_an_output_pattern_with_no_expected_file(self):
+        self.assertFalse(self._check(self.OUTPUTS + [
+            {'dataset': '*.art', 'location': 'tape'}]))
+
+    def test_outstage_and_mixed_outputs_are_not_checked(self):
+        out = {'dataset': '*.root', 'location': 'outstage'}
+        self.assertFalse(self._check([out]))
+        self.assertFalse(self._check(self.OUTPUTS + [out]))
+        self.sam.assert_not_called()
+
+    def _dispatch(self, submitted=1798138800):
+        from argparse import Namespace
+        from utils import runmu2e
+        jobdesc = {'tarball': self.CNF, 'njobs': 5, 'inloc': 'none',
+                   'firstjob': 100, 'outputs': self.OUTPUTS,
+                   'validate_outputs': False}
+        with patch.object(runmu2e, 'process_jobdef', return_value=(
+                 'cnf.u.D.C.104.fcl', '/s.sh', '', self.OUTPUTS, 'none')), \
+             patch.object(runmu2e, '_declared_earlier',
+                          return_value=True) as check, \
+             patch.object(runmu2e, '_restarted_submit_time',
+                          return_value=submitted), \
+             patch.object(runmu2e, '_execute_mu2e',
+                          return_value=False) as ex, \
+             patch.object(runmu2e, '_finish_job', return_value=False), \
+             patch('builtins.print'):
+            failed = runmu2e._direct_dispatch(
+                Namespace(dry_run=False, copy_input=False),
+                {'jobs': [4], 'jobdesc': jobdesc}, 4)
+        return failed, check, ex
+
+    def test_dispatch_skips_and_uses_the_cnf_index(self):
+        failed, check, ex = self._dispatch()
+        self.assertFalse(failed)
+        ex.assert_not_called()
+        check.assert_called_once_with(self.OUTPUTS, 'log.u.D.C.104.log',
+                                      self.CNF, 104, 1798138800)
+
+    def test_new_submission_of_a_finished_index_runs(self):
+        failed, check, ex = self._dispatch(submitted=None)
+        check.assert_not_called()
+        ex.assert_called_once()
 
 
 class TestPushDataOutstage(unittest.TestCase):

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import fnmatch
 import glob
 import hashlib
 import json
@@ -10,7 +11,9 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Optional
 
@@ -31,7 +34,9 @@ from utils.prod_utils import (
     write_direct_input_fcl,
     push_output,
 )
-from utils.samweb_wrapper import locate_file_strict, locate_files_strict
+from utils.check_inputs import _dcache_client
+from utils.samweb_wrapper import (FileNotFound, get_metadata, list_files,
+                                  locate_file_strict, locate_files_strict)
 
 
 # ============================================================
@@ -336,6 +341,201 @@ def _copy_to_outstage(filenames):
         return rc
     return run(f"ifdh cp -D {' '.join(filenames)} {dest}",
                shell=True, retries=3, retry_delay=60)
+
+
+def _restarted_submit_time():
+    """When this job was submitted (unix seconds) if HTCondor has started it
+    before, else None.
+
+    NumJobStarts in the job ad is 0 on the first start; jobsub's own
+    wrapper reads it the same way to name the logs of later ones. A new
+    submission of the same index is a new job: it starts at 0 and runs. An
+    ad that does not answer counts as a first start.
+    """
+    try:
+        ad = Path(os.environ['_CONDOR_JOB_AD']).read_text(errors='replace')
+        values = {k: int(re.search(rf'^{k} = (\d+)$', ad, re.M).group(1))
+                  for k in ('NumJobStarts', 'QDate')}
+    except (KeyError, OSError, AttributeError):
+        return None
+    return values['QDate'] if values['NumJobStarts'] else None
+
+
+def _manifest_files(log_text):
+    """{name: (size, sha256)} of the outputs an `_emit_manifest` block
+    lists (size None when its `ls` part does not name the file), or None
+    when the log has no manifest or fails its selfcheck (cut short or
+    altered). {} is a failed job's log: it names no outputs."""
+    body, mark, check = log_text.rpartition(b"# mu2egrid manifest selfcheck: ")
+    if not mark or check.split()[:1] != [
+            hashlib.sha256(body).hexdigest().encode()]:
+        return None
+    manifest = body.decode(errors='replace').rpartition(
+        "# mu2egrid manifest\n")[2]
+    listing, _, sums = manifest.partition("# algorithm: sha256sum\n")
+    sizes = {}
+    for line in listing.splitlines():
+        fields = line.split()       # '#' then the `ls -al` columns
+        if len(fields) == 10 and fields[5].isdigit():
+            sizes[fields[9]] = int(fields[5])
+    return {name: (sizes.get(name), sha256)
+            for sha256, name in (line.split() for line in sums.splitlines())}
+
+
+def _sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _finished_earlier(outputs, log_file):
+    """True when an earlier start of this same job already saved every
+    output to outstage, so running again could only fail.
+
+    HTCondor starts a job again when the schedd never hears how it ended:
+    a worker that loses its connection cannot deliver "exit 0". The second
+    start then simulates everything and dies on `ifdh cp`, which refuses
+    to replace a file ("File exists"), so a good job is recorded as exit 1
+    (2026-12-22: 143 jobs on jobsub01 and jobsub04).
+
+    The proof is the first start's own log, copied last: its manifest must
+    pass the selfcheck, name a file for each output, and every named file
+    must be at the destination with the size and sha256 the manifest gives
+    (each is read back; that costs a copy, on a restart only). Anything
+    less, or any ifdh trouble, means False: run the job as before. Only
+    outstage is checked; its directory belongs to this one job.
+    """
+    if not outputs or any(o['location'] != OUTSTAGE_LOCATION
+                          for o in outputs):
+        return False
+
+    def ifdh(*args):
+        return subprocess.run(['ifdh', *args], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, timeout=1800)
+
+    dest = _outstage_dir()
+    try:
+        listing = ifdh('ll', dest)
+        if listing.returncode:
+            return False            # the usual case: nothing there yet
+        there = {}
+        for line in listing.stdout.splitlines():
+            fields = line.split()
+            if len(fields) == 9 and fields[4].isdigit():
+                there[fields[8]] = int(fields[4])
+        if log_file not in there:
+            return False
+        with tempfile.TemporaryDirectory(dir='.') as tmp:
+            def fetch(name):
+                local = os.path.join(tmp, name)
+                return (None if ifdh('cp', f"{dest}/{name}", local).returncode
+                        else local)
+
+            earlier = fetch(log_file)
+            saved = _manifest_files(Path(earlier).read_bytes()) if earlier else None
+            complete = bool(saved) and all(
+                size is not None and there.get(name) == size
+                for name, (size, _) in saved.items())
+            for name, (_, sha256) in (saved.items() if complete else ()):
+                local = fetch(name)
+                if not local or _sha256_of(local) != sha256:
+                    print(f"[direct] {name} at {dest} cannot be read back or "
+                          f"does not match its sha256")
+                    complete = False
+                    break
+                os.unlink(local)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        print(f"[direct] could not check for an earlier start: {e}")
+        return False
+    if not complete:
+        print(f"[direct] {dest} holds an incomplete earlier start; "
+              f"running the job")
+        return False
+    if not all(fnmatch.filter(saved, o['dataset']) for o in outputs):
+        return False
+    print(f"[direct] an earlier start of this job already saved every "
+          f"output to {dest}; nothing to run")
+    return True
+
+
+def _adler32(checksums):
+    """The adler32 among SAM's "type:value" strings or dCache's
+    {type, value} records, in one spelling; None when there is none."""
+    for c in checksums or []:
+        kind, value = (c.split(':', 1) if isinstance(c, str)
+                       else (c['type'], c['value']))
+        if kind.lower() == 'adler32':
+            return value.lower().zfill(8)
+    return None
+
+
+def _declared_earlier(outputs, log_file, cnf, index, submitted):
+    """_finished_earlier for declared outputs (tape, disk, scratch).
+
+    pushOutput exits nonzero when it finds a file registered less than an
+    hour ago, so a restarted job fails although its first start delivered
+    everything (2026-12-24, 19 of 50 jobs of 31163056@jobsub04).
+
+    pushOutput registers a file in SAM only after its copy matched the
+    checksum, and pushes the log last. So the job is done when every file
+    the cnf names for this index has a good SAM record made from this same
+    cnf since the job was `submitted`, the stored file still has the
+    recorded size and adler32, and a log of this index is registered.
+    Anything else, or any query that fails, means False: run the job as
+    before. An older file belongs to an earlier submission, which this one
+    may be meant to replace.
+    """
+    if not outputs or any(o['location'] == OUTSTAGE_LOCATION
+                          for o in outputs):
+        return False
+    try:
+        names = [n for n in (Mu2eJobPars(cnf).job_outputs(index) or {}).values()
+                 if n]
+        where = {n: o['location'] for o in outputs
+                 for n in fnmatch.filter(names, o['dataset'])}
+        if not all(fnmatch.filter(where, o['dataset']) for o in outputs):
+            return False
+        client = None
+        for name, location in where.items():
+            try:
+                record = get_metadata(name)
+            except FileNotFound:
+                return False        # the usual case: not made yet
+            client = client or _dcache_client()
+            stored = client.query_dcache(name, location)
+            adler32 = _adler32(record.get('checksum'))
+            problem = (
+                "its SAM record is retired or not good"
+                if record.get('retired_date')
+                or record.get('content_status') != 'good' else
+                "it is older than this submission"
+                if datetime.fromisoformat(record['create_date']).timestamp()
+                < submitted else
+                f"it was not made from {cnf}"
+                if cnf not in [p.get('file_name')
+                               for p in record.get('parents') or []] else
+                "its stored size or checksum differs from its SAM record"
+                if adler32 is None
+                or adler32 != _adler32(stored.get('checksums'))
+                or stored.get('size') != record.get('file_size') else None)
+            if problem:
+                print(f"[direct] {name} is registered, but {problem}; "
+                      f"running the job")
+                return False
+        stem = log_file[:-len('.log')]
+        if not list_files(f"file_name like {stem}-%.log"):
+            print(f"[direct] the outputs are registered but no log is; "
+                  f"running the job")
+            return False
+    except Exception as e:  # noqa: BLE001 - any trouble: run the job
+        print(f"[direct] could not check for an earlier start: "
+              f"{type(e).__name__}: {e}")
+        return False
+    print(f"[direct] an earlier start of this job already registered every "
+          f"output ({', '.join(where)}); nothing to run")
+    return True
 
 
 def push_data(outputs, infiles, simjob_setup=None, track_parents=True, cnf=""):
@@ -906,7 +1106,8 @@ def _run_mu2e_job(args, jobdesc, files, mode, index):
     """mu2e runner: the entry's prep — a draining batch (ops ships a
     `files` list) via process_direct_input, or normal index mode via
     process_jobdef — then `mu2e -c`, then the optional output read-back.
-    Returns the JobRun for _finish_job."""
+    Returns the JobRun for _finish_job, or None when an earlier start of
+    the job already saved its outputs."""
     if files is not None:
         # Draining batch: PROCESS → position in the batch → input file.
         if mode != 'direct_input':
@@ -943,6 +1144,16 @@ def _run_mu2e_job(args, jobdesc, files, mode, index):
         fcl, simjob_setup, infiles, outputs, inloc = process_jobdef(
             jobdesc, fname, args)
 
+    log_file = replace_file_extensions(fcl, "log", "log")
+    submitted = None if args.dry_run else _restarted_submit_time()
+    if submitted is not None:
+        print("[direct] HTCondor has started this job before")
+        if (_finished_earlier(outputs, log_file)
+                or files is None and _declared_earlier(
+                    outputs, log_file, Path(jobdesc['tarball']).name,
+                    resolve_entry_index(jobdesc, index)[1], submitted)):
+            return None
+
     job_failed = _execute_mu2e(fcl, simjob_setup, args)
 
     if not job_failed and _validation_enabled(jobdesc, args):
@@ -953,7 +1164,7 @@ def _run_mu2e_job(args, jobdesc, files, mode, index):
 
     return JobRun(
         outputs=outputs,
-        log_file=replace_file_extensions(fcl, "log", "log"),
+        log_file=log_file,
         job_failed=job_failed,
         owner=Mu2eName(Path(fcl).name).owner,
         infiles=infiles,
@@ -981,6 +1192,8 @@ def _direct_dispatch(args, ops, index):
         job = _run_g4bl_job(jobdesc, index)
     else:
         job = _run_mu2e_job(args, jobdesc, files, mode, index)
+        if job is None:
+            return False
     return _finish_job(args, job)
 
 
